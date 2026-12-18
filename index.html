@@ -104,7 +104,8 @@ const cv=$('c'),cx=cv.getContext('2d'),box=$('box'),stage=$('stage'),ov=$('ov');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 /* ---------- storage ---------- */
-const store={get(k,d){try{const v=localStorage.getItem('echoes:'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('echoes:'+k,JSON.stringify(v))}catch(e){}}};
+/* saves go to localStorage, or to the CrazyGames Data module once its SDK is ready (synced to the player's CrazyGames account) */
+const store={get(k,d){try{const v=(window.__cgData||localStorage).getItem('echoes:'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{(window.__cgData||localStorage).setItem('echoes:'+k,JSON.stringify(v))}catch(e){}}};
 const uuid=()=>{try{return crypto.randomUUID()}catch(e){return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c=='x'?r:(r&3|8)).toString(16)})}};
 const old=store.get('meta',null);
 const meta=Object.assign({bests:{},dailyBest:{},total:0,ch:0,streak:0,bestStreak:0,lastDay:'',runs:0,bestRun:0,bestGrazes:0,darkBest:0,levels:{},name:'',pid:''},store.get('meta2',{}));
@@ -122,9 +123,13 @@ if(adOn){const sc=document.createElement('script');sc.async=true;sc.crossOrigin=
 /* portal SDKs */
 const SDK={cg:null,poki:false,gp:false,adblock:false};
 function portalInit(){
-  if(PLATFORM==='crazygames'&&window.CrazyGames&&window.CrazyGames.SDK){window.CrazyGames.SDK.init().then(()=>{SDK.cg=window.CrazyGames.SDK;try{SDK.cg.game.loadingStop()}catch(e){}try{SDK.cg.ad.hasAdblock().then(b=>{SDK.adblock=!!b}).catch(()=>{})}catch(e){}}).catch(()=>{})}
+  if(PLATFORM==='crazygames'&&window.CrazyGames&&window.CrazyGames.SDK){window.CrazyGames.SDK.init().then(()=>{SDK.cg=window.CrazyGames.SDK;cgLoad();try{SDK.cg.game.loadingStop()}catch(e){}try{SDK.cg.ad.hasAdblock().then(b=>{SDK.adblock=!!b}).catch(()=>{})}catch(e){}}).catch(()=>{})}
   if(PLATFORM==='poki'&&window.PokiSDK){window.PokiSDK.init().then(()=>{SDK.poki=true}).catch(()=>{SDK.poki=false,SDK.adblock=true}).finally(()=>{try{window.PokiSDK.gameLoadingFinished()}catch(e){}})}
 }
+function cgLoad(){try{const d=SDK.cg.data;if(!d)return;const v=d.getItem('echoes:meta2');window.__cgData=d;
+  if(v){const m=JSON.parse(v);if(m&&typeof m==='object'){Object.assign(meta,m);if(!CHARS[meta.ch]||!CHARS[meta.ch].ok(meta))meta.ch=0}}else save();
+  const mu=d.getItem('echoes:muted');if(mu!=null){muted=JSON.parse(mu);setMute()}else store.set('muted',muted);
+  hdr();if(mode==='menu'&&view==='menu')showMenu()}catch(e){window.__cgData=null}}
 function gp(on){if(SDK.gp===on)return;SDK.gp=on;try{if(SDK.cg)on?SDK.cg.game.gameplayStart():SDK.cg.game.gameplayStop();if(SDK.poki)on?window.PokiSDK.gameplayStart():window.PokiSDK.gameplayStop()}catch(e){}}
 /* rewarded ad on any platform: calls exactly one of grant/fail. Web needs ready AdSense. */
 function rewardAd(grant,fail){
