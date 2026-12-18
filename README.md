@@ -4,9 +4,10 @@ Grab the orbs. Every orb spawns a ghost that replays the path you just took, for
 
 One self-contained `index.html`: no build step, no dependencies.
 
-- **Modes:** Daily (same orbs for everyone each day), Endless, Blitz (45 s, +1.5 s per orb), Lights Out
-- **Levels:** 15 levels with reefs, urchins, fuses and darkness; 1 to 3 stars by par time
-- **Characters:** 9, unlocked by achievements across modes
+- **Modes:** Daily (same orbs and a twist of the day for everyone), Endless, Blitz (45 s, +1.5 s per orb), Lights Out
+- **Twists:** 11 rule-changing modes: Spin, Hunted, Mirror, Conga, Squeeze, Warp, Ice, Comet, Catch, Barrage, Roulette
+- **Levels:** 24 levels, each built around one mechanic (bumpers, currents, eel beams, portals, vents, crushers, tide gates, the Lurker and every twist); 1 to 3 stars by par time
+- **Characters:** 11, unlocked by achievements across modes
 - **Global leaderboard:** Supabase, per mode plus a board per day
 
 ## Turn on the leaderboard
