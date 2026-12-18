@@ -86,6 +86,7 @@ canvas.hide{cursor:none}
 .namebox{display:flex;gap:8px;justify-content:center;margin:10px auto;max-width:340px}
 .namebox input{flex:1;font:700 16px Nunito,sans-serif;min-height:46px;border-radius:999px;border:0;padding:0 16px;background:var(--foam);color:var(--deep)}
 .rank{font:22px 'Lilita One',sans-serif;color:var(--foam);margin-top:6px}
+.lnk{background:none;border:0;padding:0;min-height:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer;border-radius:4px}
 </style>
 <main id="stage"><div id="box"><canvas id="c"></canvas></div></main>
 <div id="ov"></div>
@@ -122,7 +123,7 @@ const adBreak=o=>window.adsbygoogle.push(o),adConfig=o=>window.adsbygoogle.push(
 if(adOn){const sc=document.createElement('script');sc.async=true;sc.crossOrigin='anonymous';sc.src='https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='+ADS.client;sc.setAttribute('data-ad-client',ADS.client);sc.setAttribute('data-ad-frequency-hint',ADS.gap+'s');if(/[?&]adtest/.test(location.search))sc.setAttribute('data-adbreak-test','on');document.head.appendChild(sc);
   adConfig({preloadAdBreaks:'on',sound:muted?'off':'on',onReady:()=>{adReady=true;try{hdr()}catch(e){}}})}
 /* portal SDKs */
-const SDK={cg:null,poki:false,gp:false,adblock:false};
+const SDK={cg:null,poki:false,gp:false,adblock:false,adsWork:false};   /* adsWork: an ad has actually started this session */
 function portalInit(){
   if(PLATFORM==='crazygames'&&window.CrazyGames&&window.CrazyGames.SDK){window.CrazyGames.SDK.init().then(()=>{SDK.cg=window.CrazyGames.SDK;cgLoad();try{SDK.cg.game.loadingStop()}catch(e){}try{SDK.cg.ad.hasAdblock().then(b=>{SDK.adblock=!!b}).catch(()=>{})}catch(e){}}).catch(()=>{})}
   if(PLATFORM==='poki'&&window.PokiSDK){window.PokiSDK.init().then(()=>{SDK.poki=true}).catch(()=>{SDK.poki=false,SDK.adblock=true}).finally(()=>{try{window.PokiSDK.gameLoadingFinished()}catch(e){}})}
@@ -135,24 +136,25 @@ function gp(on){if(SDK.gp===on)return;SDK.gp=on;try{if(SDK.cg)on?SDK.cg.game.gam
 /* rewarded ad on any platform: calls exactly one of grant/fail. Web needs ready AdSense. */
 function rewardAd(grant,fail){
   if(adBusy)return;adBusy=true;let d=false;const end=ok=>{if(d)return;d=true;adBusy=false;adMuted=false;ok?grant():fail()};
-  if(SDK.cg){SDK.cg.ad.requestAd('rewarded',{adStarted(){adMuted=true},adFinished:()=>end(true),adError:()=>end(false)});return}
-  if(SDK.poki){adMuted=true;window.PokiSDK.rewardedBreak({size:'small'}).then(ok=>end(!!ok)).catch(()=>end(false));return}
+  if(SDK.cg){SDK.cg.ad.requestAd('rewarded',{adStarted(){adMuted=true;SDK.adsWork=true},adFinished:()=>end(true),adError:()=>end(false)});return}
+  if(SDK.poki){adMuted=true;window.PokiSDK.rewardedBreak({size:'small',onStart(){SDK.adsWork=true}}).then(ok=>end(!!ok)).catch(()=>end(false));return}
   if(adOn&&adReady){let offered=false;setTimeout(()=>{if(!offered)end(false)},3000);
     adBreak({type:'reward',name:'reward',beforeAd(){adMuted=true},afterAd(){adMuted=false},beforeReward(show){offered=true;show()},adViewed:()=>end(true),adDismissed:()=>end(false),adBreakDone(){if(!offered)end(false)}});return}
   end(false)
 }
-const rewardOK=()=>!!(SDK.cg||SDK.poki||(adOn&&adReady))&&!SDK.adblock;
+/* only offer rewarded ads once an ad has really played this session: no dead buttons when ads are off (CrazyGames Basic Launch, ad blockers, no fill) */
+const rewardOK=()=>SDK.adsWork&&!!(SDK.cg||SDK.poki||(adOn&&adReady))&&!SDK.adblock;
 /* interstitial between runs. Portals pace ads themselves; on the own site: never in the first runs of a session, then every few runs with a minimum gap */
 function maybeAd(next){
   if(adBusy)return;
-  if(SDK.cg){adBusy=true;let d=false;const fin=()=>{if(d)return;d=true;adBusy=false;adMuted=false;next()};SDK.cg.ad.requestAd('midgame',{adStarted(){adMuted=true},adFinished:fin,adError:fin});return}
-  if(SDK.poki){adBusy=true;window.PokiSDK.commercialBreak(()=>{adMuted=true}).then(()=>{adBusy=false;adMuted=false;next()}).catch(()=>{adBusy=false;adMuted=false;next()});return}
+  if(SDK.cg){adBusy=true;let d=false;const fin=()=>{if(d)return;d=true;adBusy=false;adMuted=false;next()};SDK.cg.ad.requestAd('midgame',{adStarted(){adMuted=true;SDK.adsWork=true},adFinished:fin,adError:fin});return}
+  if(SDK.poki){adBusy=true;window.PokiSDK.commercialBreak(()=>{adMuted=true;SDK.adsWork=true}).then(()=>{adBusy=false;adMuted=false;next()}).catch(()=>{adBusy=false;adMuted=false;next()});return}
   const ok=adOn&&adReady&&!adBusy&&sessionRuns>ADS.firstAfter&&sessionRuns-adLastRun>=ADS.every&&(Date.now()-adLast)/1000>=ADS.gap;
   if(!ok){next();return}
   adBusy=true;let done=false,started=false;
   const fin=()=>{if(done)return;done=true;adBusy=false;adMuted=false;next()};
   setTimeout(()=>{if(!started)fin()},2500);
-  adBreak({type:'next',name:'between-runs',beforeAd(){started=true;adMuted=true;adLast=Date.now();adLastRun=sessionRuns},afterAd(){adMuted=false},adBreakDone:fin});
+  adBreak({type:'next',name:'between-runs',beforeAd(){started=true;adMuted=true;SDK.adsWork=true;adLast=Date.now();adLastRun=sessionRuns},afterAd(){adMuted=false},adBreakDone:fin});
 }
 
 /* ---------- dates ---------- */
@@ -418,9 +420,20 @@ function showMenu(){
    <button class="sec mode" id="mLv">Levels<small>${starsOf(meta)} / ${LEVELS.length*3} stars</small></button>
   </div>
   <div class="row"><button class="out" id="mCh"><img src="${iconOf(meta.ch)}" alt="" width="30" height="30" style="vertical-align:middle;margin:-6px 6px -6px -8px">Characters ${unlocked(meta).filter(Boolean).length}/${CHARS.length}</button>${online()||PLATFORM==='web'?'<button class="out" id="mLb">Leaderboard</button>':''}</div>
-  <div class="hint">Mouse, drag or WASD to move · Space to retry · Esc to pause${PUBLIC_URL?` · <a href="${PUBLIC_URL}privacy.html" style="color:inherit">Privacy</a>`:''}</div></div>`,'menu');
-  $('mDaily').onclick=()=>newGame({m:'daily'});$('mEnd').onclick=()=>newGame({m:'endless'});$('mBlitz').onclick=()=>newGame({m:'blitz'});$('mDark').onclick=()=>newGame({m:'dark'});
+  <div class="hint">Mouse, drag or WASD to move · Space to retry · Esc to pause · <button class="lnk" id="mPriv">Privacy &amp; terms</button></div></div>`,'menu');
+  $('mPriv').onclick=()=>showPrivacy(showMenu);$('mDaily').onclick=()=>newGame({m:'daily'});$('mEnd').onclick=()=>newGame({m:'endless'});$('mBlitz').onclick=()=>newGame({m:'blitz'});$('mDark').onclick=()=>newGame({m:'dark'});
   $('mLv').onclick=showLevels;$('mCh').onclick=showChars;if($('mLb'))$('mLb').onclick=()=>showBoard('daily');
+}
+function showPrivacy(back){
+  const ads=PLATFORM==='crazygames'?'Ads are served by CrazyGames through its SDK, under the <b>CrazyGames privacy policy</b>.':PLATFORM==='poki'?'Ads are served by Poki through its SDK, under <b>Poki\u2019s privacy policy</b>.':'Ads are served by Google AdSense. Google and its partners use cookies to serve and measure ads, which can be based on your visits to this and other sites. You can turn off personalized ads in Google\u2019s ad settings.';
+  const save=PLATFORM==='crazygames'?'Your progress (unlocks, stars, best scores, streak and settings) is saved with the CrazyGames data system, on this device or in your CrazyGames account if you sign in.':'Your progress (unlocks, stars, best scores, streak and settings) is saved in this browser only.';
+  const lb=online()?'<p><b>Leaderboard.</b> If you choose a leaderboard name, the game sends that name, your score, your chosen character and a random player ID to our leaderboard database (hosted by Supabase). Your name and score are shown publicly; the random ID only keeps your best score and is never shown. Don\u2019t use your real name if you\u2019d rather not. To remove an entry, contact us at github.com/akshajnad/echoes.</p>':'';
+  show(`<div class="card" style="text-align:left"><h2 style="text-align:center">Privacy &amp; terms</h2>
+  <p><b>Your data.</b> ${save}</p>${lb}<p><b>Ads.</b> ${ads}</p>
+  <p><b>Terms.</b> Echoes is free to play for personal, non-commercial use. Don\u2019t cheat the leaderboard or use offensive names; we may remove such entries. The game is provided as is, without warranties.</p>
+  <p class="sub">Echoes by Akshaj Nadimpalli · last updated December 2026</p>
+  <div class="row"><button class="pri" id="bPB">Back</button></div></div>`,'privacy');
+  $('bPB').onclick=()=>back();
 }
 function showChars(){
   const u=unlocked(meta);
@@ -470,7 +483,7 @@ function showOver(){
   }
   const badges=(g.newBest?'<span class="badge">New best</span>':'')+g.unlocked.map(c=>`<span class="badge">New character: ${c.n}</span>`).join('');
   const goal=ng?`<div class="bar"><i style="width:${Math.min(100,Math.round(ng.p[0]/ng.p[1]*100))}%"></i></div><div class="sub">Next: ${ng.c.n}, ${esc(ng.c.req.toLowerCase())} (${Math.min(ng.p[0],ng.p[1]).toLocaleString()}/${ng.p[1].toLocaleString()})</div>`:'';
-  const lbBlock=ranked&&online()?(meta.name?`<div class="rank" id="rk">Posting to the global board…</div>`:`<div id="nwrap"><div class="sub" style="margin-top:8px">Put your name on the global board</div><form class="namebox" id="nf"><input id="nm" maxlength="16" placeholder="Your name" autocomplete="nickname" aria-label="Name for the leaderboard"><button class="sec" type="submit">Save</button></form><div class="note" id="nmNote"></div></div>`):'';
+  const lbBlock=ranked&&online()?(meta.name?`<div class="rank" id="rk">Posting to the global board…</div>`:`<div id="nwrap"><div class="sub" style="margin-top:8px">Put your name on the global board. Names and scores are public · <button class="lnk" id="bPriv" type="button">Privacy</button></div><form class="namebox" id="nf"><input id="nm" maxlength="16" placeholder="Your name" autocomplete="nickname" aria-label="Name for the leaderboard"><button class="sec" type="submit">Save</button></form><div class="note" id="nmNote"></div></div>`):'';
   const primary=isLv&&g.won&&g.cfg.l<LEVELS.length-1?'Next level':'Again';
   show(`<div class="card"><h2>${REASON[g.reason](g)}</h2>${body}<div>${badges}</div>${lbBlock}${goal}
   <div class="row" style="margin-top:16px"><button class="pri" id="bAgain">${primary}</button>${isLv&&g.won?'<button class="out" id="bRetry">Retry</button>':''}<button class="sec" id="bShare">Share</button><button class="out" id="bMenu">${isLv?'Levels':'Menu'}</button></div>
@@ -482,6 +495,7 @@ function showOver(){
   $('bShare').onclick=()=>{const t=shareText(g);const ok=()=>{$('cp').textContent='Copied. Paste it anywhere.'};try{navigator.clipboard.writeText(t).then(ok,()=>fallback(t))}catch(e){fallback(t)}};
   if(ranked&&online()){
     const post=()=>{const board=MODES[g.cfg.m].board();lbSubmit(board,g.score).then(()=>lbRank(board,g.score)).then(r=>{if($('rk'))$('rk').textContent=r?`#${r.toLocaleString()} ${g.cfg.m==='daily'?'worldwide today':'worldwide'}`:'Posted to the global board'}).catch(()=>{if($('rk'))$('rk').textContent='Couldn\u2019t reach the global board'})};
+    if($('bPriv'))$('bPriv').onclick=()=>showPrivacy(showOver);
     if(meta.name)post();
     else $('nf').onsubmit=e=>{e.preventDefault();const v=$('nm').value.trim();if(!nameOk(v)){$('nmNote').textContent='2 to 16 letters, numbers, spaces, _ . or -';return}meta.name=v;save();$('nwrap').outerHTML='<div class="rank" id="rk">Posting…</div>';post()};
   }
@@ -489,7 +503,7 @@ function showOver(){
     lastOffer=sessionRuns;const b=$('bRw');b.hidden=false;
     b.onclick=()=>{if(adBusy)return;b.disabled=true;$('cp').textContent='Loading ad…';
       rewardAd(()=>{g.rewarded=true;const before=unlocked(meta);meta.total+=g.echoes;save();const after=unlocked(meta);const nu=CHARS.filter((c,i)=>after[i]&&!before[i]);b.hidden=true;$('cp').textContent=`+${g.echoes} echoes added`+(nu.length?` · unlocked ${nu.map(c=>c.n).join(', ')}!`:'')},
-               ()=>{b.hidden=true;$('cp').textContent='No ad available right now, so no bonus this time'})};
+               ()=>{b.hidden=true;SDK.adsWork=false;$('cp').textContent='No ad available right now. Try again later.'})};
   }
   $('bAgain').focus({preventScroll:true});
 }
