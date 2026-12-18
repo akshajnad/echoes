@@ -3,7 +3,7 @@
 -- which keeps each player's best per board and validates the input.
 
 create table if not exists public.scores (
-  board      text        not null check (board ~ '^(endless|blitz|dark|daily-\d{4}-\d{2}-\d{2})$'),
+  board      text        not null check (board ~ '^(endless|blitz|dark|tw-[a-z]{3,12}|daily-\d{4}-\d{2}-\d{2})$'),
   player     uuid        not null,
   name       text        not null check (name ~ '^[A-Za-z0-9 _.-]{2,16}$'),
   score      integer     not null check (score between 0 and 2000000),
@@ -40,3 +40,7 @@ $$;
 
 revoke all on function public.submit_score(text, uuid, text, integer, integer) from public;
 grant execute on function public.submit_score(text, uuid, text, integer, integer) to anon, authenticated;
+
+-- Upgrade for an existing table (adds the twist-mode boards):
+-- alter table public.scores drop constraint if exists scores_board_check;
+-- alter table public.scores add constraint scores_board_check check (board ~ '^(endless|blitz|dark|tw-[a-z]{3,12}|daily-\d{4}-\d{2}-\d{2})$');
