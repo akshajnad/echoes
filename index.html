@@ -29,7 +29,7 @@ header{width:100%;max-width:820px;display:flex;align-items:center;gap:12px;paddi
 </style>
 <header>
   <span class="logo">Echoes</span><span class="tag">dodge your past</span>
-  <div class="stats"><span>Stars <b id="hStars">0</b></span><span>Streak <b id="hStreak">0</b></span><button id="mute" aria-label="Toggle sound">Sound on</button></div>
+  <div class="stats"><span id="hPlays" hidden>Plays <b id="hPlaysN">0</b></span><span>Stars <b id="hStars">0</b></span><span>Streak <b id="hStreak">0</b></span><button id="mute" aria-label="Toggle sound">Sound on</button></div>
 </header>
 <style>
 #stage{flex:1;width:100%;display:grid;place-items:center;padding:0 12px 14px;min-height:0}
@@ -93,6 +93,8 @@ canvas.hide{cursor:none}
 /* ---------- config ---------- */
 const LB={url:'https://omfufpwhyhzjykbbanzc.supabase.co',key:'sb_publishable_0ckP6D4s8Yn2N3I4hYNMEw_fsAKPX6T'};           /* Supabase project URL + publishable (anon) key — both are public by design */
 /* Ads: paste your AdSense publisher id (looks like ca-pub-1234567890123456). Empty = no ads. */
+const PLATFORM='web';                                  /* 'web' (own site, AdSense) | 'crazygames' | 'poki' — set by tools/build.py */
+const PLAYS={free:15,perAd:5};                         /* own site only: free plays per day, plays per rewarded ad */
 const ADS={client:'',firstAfter:2,every:3,gap:120};   /* no ads in a session's first 2 runs, then at most every 3rd run and 120 s apart */
 const PUBLIC_URL='https://akshajnad.github.io/echoes/';
 const W=1000,PR=22,GR=19,OR=24,SR=21,SPEED=600,GRACE=0.8,FAST=1.8,STEP=1/60,TAU=Math.PI*2;
@@ -111,14 +113,34 @@ if(!meta.pid)meta.pid=uuid();
 const save=()=>store.set('meta2',meta);save();
 let muted=store.get('muted',false);
 /* ---------- ads (Google H5 Games Ads / Ad Placement API) ---------- */
-const adOn=/^ca-pub-\d{10,20}$/.test(ADS.client);
-let adReady=false,adBusy=false,adMuted=false,adLast=0,adLastRun=0,sessionRuns=0;
+const adOn=PLATFORM==='web'&&/^ca-pub-\d{10,20}$/.test(ADS.client);
+let adReady=false,adBusy=false,adMuted=false,adLast=0,adLastRun=0,sessionRuns=0,lastOffer=-9;
 window.adsbygoogle=window.adsbygoogle||[];
 const adBreak=o=>window.adsbygoogle.push(o),adConfig=o=>window.adsbygoogle.push(o);
 if(adOn){const sc=document.createElement('script');sc.async=true;sc.crossOrigin='anonymous';sc.src='https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='+ADS.client;sc.setAttribute('data-ad-client',ADS.client);sc.setAttribute('data-ad-frequency-hint',ADS.gap+'s');if(/[?&]adtest/.test(location.search))sc.setAttribute('data-adbreak-test','on');document.head.appendChild(sc);
-  adConfig({preloadAdBreaks:'on',sound:muted?'off':'on',onReady:()=>{adReady=true}})}
-/* interstitial between runs: never in the first runs of a session, then every few runs with a minimum gap */
+  adConfig({preloadAdBreaks:'on',sound:muted?'off':'on',onReady:()=>{adReady=true;try{hdr()}catch(e){}}})}
+/* portal SDKs */
+const SDK={cg:null,poki:false,gp:false,adblock:false};
+function portalInit(){
+  if(PLATFORM==='crazygames'&&window.CrazyGames&&window.CrazyGames.SDK){window.CrazyGames.SDK.init().then(()=>{SDK.cg=window.CrazyGames.SDK;try{SDK.cg.game.loadingStop()}catch(e){}try{SDK.cg.ad.hasAdblock().then(b=>{SDK.adblock=!!b}).catch(()=>{})}catch(e){}}).catch(()=>{})}
+  if(PLATFORM==='poki'&&window.PokiSDK){window.PokiSDK.init().then(()=>{SDK.poki=true}).catch(()=>{SDK.poki=false,SDK.adblock=true}).finally(()=>{try{window.PokiSDK.gameLoadingFinished()}catch(e){}})}
+}
+function gp(on){if(SDK.gp===on)return;SDK.gp=on;try{if(SDK.cg)on?SDK.cg.game.gameplayStart():SDK.cg.game.gameplayStop();if(SDK.poki)on?window.PokiSDK.gameplayStart():window.PokiSDK.gameplayStop()}catch(e){}}
+/* rewarded ad on any platform: calls exactly one of grant/fail. Web needs ready AdSense. */
+function rewardAd(grant,fail){
+  if(adBusy)return;adBusy=true;let d=false;const end=ok=>{if(d)return;d=true;adBusy=false;adMuted=false;ok?grant():fail()};
+  if(SDK.cg){SDK.cg.ad.requestAd('rewarded',{adStarted(){adMuted=true},adFinished:()=>end(true),adError:()=>end(false)});return}
+  if(SDK.poki){adMuted=true;window.PokiSDK.rewardedBreak({size:'small'}).then(ok=>end(!!ok)).catch(()=>end(false));return}
+  if(adOn&&adReady){let offered=false;setTimeout(()=>{if(!offered)end(false)},3000);
+    adBreak({type:'reward',name:'reward',beforeAd(){adMuted=true},afterAd(){adMuted=false},beforeReward(show){offered=true;show()},adViewed:()=>end(true),adDismissed:()=>end(false),adBreakDone(){if(!offered)end(false)}});return}
+  end(false)
+}
+const rewardOK=()=>!!(SDK.cg||SDK.poki||(adOn&&adReady))&&!SDK.adblock;
+/* interstitial between runs. Portals pace ads themselves; on the own site: never in the first runs of a session, then every few runs with a minimum gap */
 function maybeAd(next){
+  if(adBusy)return;
+  if(SDK.cg){adBusy=true;let d=false;const fin=()=>{if(d)return;d=true;adBusy=false;adMuted=false;next()};SDK.cg.ad.requestAd('midgame',{adStarted(){adMuted=true},adFinished:fin,adError:fin});return}
+  if(SDK.poki){adBusy=true;window.PokiSDK.commercialBreak(()=>{adMuted=true}).then(()=>{adBusy=false;adMuted=false;next()}).catch(()=>{adBusy=false;adMuted=false;next()});return}
   const ok=adOn&&adReady&&!adBusy&&sessionRuns>ADS.firstAfter&&sessionRuns-adLastRun>=ADS.every&&(Date.now()-adLast)/1000>=ADS.gap;
   if(!ok){next();return}
   adBusy=true;let done=false,started=false;
@@ -243,7 +265,20 @@ function nextOrb(g,prev){
 /* ---------- state ---------- */
 let mode='menu',game=null,paused=false,fxT=0,shake=0,lastCfg={m:'daily'},view='menu';
 const parts=[],floats=[];
+const playsOn=()=>PLATFORM==='web'&&adOn&&adReady;
+function plays(){const k=keyOf(new Date());if(!meta.plays||meta.plays.day!==k)meta.plays={day:k,left:PLAYS.free};return meta.plays}
+function showOutOfPlays(cfg){
+  mode='menu';game=null;cv.classList.remove('hide');gp(false);
+  const t=new Date(),m=new Date(t.getFullYear(),t.getMonth(),t.getDate()+1),mins=Math.ceil((m-t)/6e4),left=Math.floor(mins/60)+'h '+(mins%60)+'m';
+  show(`<div class="card"><h2>Out of plays for today</h2><p>You get ${PLAYS.free} free plays a day. They refill at midnight, in ${left}.</p>
+  <div class="row"><button class="pri" id="bMore">\u{1F3AC} Watch an ad for +${PLAYS.perAd} plays</button><button class="out" id="bBack">Back to menu</button></div><div class="note" id="cp"></div></div>`,'nop');
+  $('bBack').onclick=showMenu;
+  $('bMore').onclick=()=>{$('bMore').disabled=true;$('cp').textContent='Loading ad…';
+    const give=msg=>{plays().left+=PLAYS.perAd;save();hdr();$('cp').textContent=msg;const b=$('bMore');b.disabled=false;b.className='pri';b.textContent='Play';b.onclick=()=>newGame(cfg)};
+    rewardAd(()=>give(`+${PLAYS.perAd} plays added`),()=>give(`No ad available right now, so here are ${PLAYS.perAd} plays on us`))};
+}
 function newGame(cfg){
+  if(playsOn()){const P=plays();if(P.left<=0){showOutOfPlays(cfg);return}P.left--;save();hdr()}
   audio();lastCfg=cfg;
   const M=MODES[cfg.m],L=cfg.m==='level'?LEVELS[cfg.l]:null;
   R=cfg.m==='daily'?mulberry(hash('echoes'+todayKey)):L?mulberry(hash('level'+cfg.l)):mulberry((Math.random()*4294967296)>>>0);
@@ -254,7 +289,7 @@ function newGame(cfg){
   for(const s of game.sents){s.len=[];s.total=0;for(let i=0;i<s.p.length;i++){const a=s.p[i],b=s.p[(i+1)%s.p.length];const l=Math.hypot(b[0]-a[0],b[1]-a[1]);s.len.push(l);s.total+=l}}
   game.orb=nextOrb(game,game.prev);game.fuseLeft=game.fuse;
   parts.length=0;floats.length=0;ptr.tx=null;ptr.ty=null;
-  mode='play';paused=false;ov.hidden=true;cv.classList.toggle('hide',ptr.type==='mouse');
+  mode='play';paused=false;ov.hidden=true;cv.classList.toggle('hide',ptr.type==='mouse');gp(true);
 }
 
 /* ---------- input ---------- */
@@ -277,8 +312,8 @@ addEventListener('keydown',e=>{
 });
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
 $('mute').onclick=()=>{audio();muted=!muted;store.set('muted',muted);setMute();if(adOn)adConfig({sound:muted?'off':'on'})};
-function pause(){if(mode==='play'&&game&&!game.dead&&!paused){paused=true;ov.hidden=false;view='pause';ov.innerHTML=`<div class="card"><h2>Paused</h2><p class="sub">${game.echoes} echoes are waiting for you.</p><div class="row"><button class="pri" id="bRes">Resume</button><button class="out" id="bMenu">Quit to menu</button></div></div>`;$('bRes').onclick=resume;$('bMenu').onclick=showMenu}}
-function resume(){paused=false;ov.hidden=true}
+function pause(){if(mode==='play'&&game&&!game.dead&&!paused){paused=true;gp(false);ov.hidden=false;view='pause';ov.innerHTML=`<div class="card"><h2>Paused</h2><p class="sub">${game.echoes} echoes are waiting for you.</p><div class="row"><button class="pri" id="bRes">Resume</button><button class="out" id="bMenu">Quit to menu</button></div></div>`;$('bRes').onclick=resume;$('bMenu').onclick=showMenu}}
+function resume(){paused=false;ov.hidden=true;gp(true)}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 addEventListener('blur',pause);
 
@@ -336,7 +371,7 @@ function tick(){
   }
 }
 function end(reason){
-  const g=game;g.dead=true;g.reason=reason;
+  const g=game;g.dead=true;g.reason=reason;gp(false);
   const ch=CHARS[meta.ch];
   if(reason==='win'){g.won=true;sfx.win();burst(g.p.x,g.p.y,'#ffd23f',50,11);burst(g.p.x,g.p.y,ch.c,30,8)}
   else{shake=26;burst(g.p.x,g.p.y,ch.c,40,10);burst(g.p.x,g.p.y,'#e8fbf7',16,6);sfx.die()}
@@ -362,7 +397,7 @@ function end(reason){
 }
 
 /* ---------- overlays ---------- */
-function hdr(){$('hStars').textContent=starsOf(meta);$('hStreak').textContent=meta.streak}
+function hdr(){$('hStars').textContent=starsOf(meta);$('hStreak').textContent=meta.streak;const on=playsOn();$('hPlays').hidden=!on;if(on)$('hPlaysN').textContent=plays().left}
 function show(html,v){view=v;ov.hidden=false;ov.innerHTML=html;ov.scrollTop=0}
 function showMenu(){
   mode='menu';paused=false;game=null;cv.classList.remove('hide');
@@ -376,10 +411,10 @@ function showMenu(){
    <button class="sec mode" id="mDark">Lights Out<small>${b.dark?'best '+b.dark.toLocaleString():'you see their eyes'}</small></button>
    <button class="sec mode" id="mLv">Levels<small>${starsOf(meta)} / ${LEVELS.length*3} stars</small></button>
   </div>
-  <div class="row"><button class="out" id="mCh"><img src="${iconOf(meta.ch)}" alt="" width="30" height="30" style="vertical-align:middle;margin:-6px 6px -6px -8px">Characters ${unlocked(meta).filter(Boolean).length}/${CHARS.length}</button><button class="out" id="mLb">Leaderboard</button></div>
+  <div class="row"><button class="out" id="mCh"><img src="${iconOf(meta.ch)}" alt="" width="30" height="30" style="vertical-align:middle;margin:-6px 6px -6px -8px">Characters ${unlocked(meta).filter(Boolean).length}/${CHARS.length}</button>${online()||PLATFORM==='web'?'<button class="out" id="mLb">Leaderboard</button>':''}</div>
   <div class="hint">Mouse, drag or WASD to move · Space to retry · Esc to pause${PUBLIC_URL?` · <a href="${PUBLIC_URL}privacy.html" style="color:inherit">Privacy</a>`:''}</div></div>`,'menu');
   $('mDaily').onclick=()=>newGame({m:'daily'});$('mEnd').onclick=()=>newGame({m:'endless'});$('mBlitz').onclick=()=>newGame({m:'blitz'});$('mDark').onclick=()=>newGame({m:'dark'});
-  $('mLv').onclick=showLevels;$('mCh').onclick=showChars;$('mLb').onclick=()=>showBoard('daily');
+  $('mLv').onclick=showLevels;$('mCh').onclick=showChars;if($('mLb'))$('mLb').onclick=()=>showBoard('daily');
 }
 function showChars(){
   const u=unlocked(meta);
@@ -433,9 +468,9 @@ function showOver(){
   const primary=isLv&&g.won&&g.cfg.l<LEVELS.length-1?'Next level':'Again';
   show(`<div class="card"><h2>${REASON[g.reason](g)}</h2>${body}<div>${badges}</div>${lbBlock}${goal}
   <div class="row" style="margin-top:16px"><button class="pri" id="bAgain">${primary}</button>${isLv&&g.won?'<button class="out" id="bRetry">Retry</button>':''}<button class="sec" id="bShare">Share</button><button class="out" id="bMenu">${isLv?'Levels':'Menu'}</button></div>
-  <button class="out" id="bRw" hidden style="margin-top:4px">Watch an ad to double this run\u2019s ${g.echoes} echoes toward unlocks</button>
+  <button class="out" id="bRw" hidden style="margin-top:4px">\u{1F3AC} Watch an ad to double this run\u2019s ${g.echoes} echoes toward unlocks</button>
   <div class="note" id="cp"></div></div>`,'over');
-  $('bAgain').onclick=()=>maybeAd(()=>{if(primary==='Next level')newGame({m:'level',l:g.cfg.l+1});else newGame(g.cfg)});
+  $('bAgain').onclick=()=>!adBusy&&maybeAd(()=>{if(primary==='Next level')newGame({m:'level',l:g.cfg.l+1});else newGame(g.cfg)});
   if($('bRetry'))$('bRetry').onclick=()=>maybeAd(()=>newGame(g.cfg));
   $('bMenu').onclick=()=>maybeAd(isLv?showLevels:showMenu);
   $('bShare').onclick=()=>{const t=shareText(g);const ok=()=>{$('cp').textContent='Copied. Paste it anywhere.'};try{navigator.clipboard.writeText(t).then(ok,()=>fallback(t))}catch(e){fallback(t)}};
@@ -444,13 +479,11 @@ function showOver(){
     if(meta.name)post();
     else $('nf').onsubmit=e=>{e.preventDefault();const v=$('nm').value.trim();if(!nameOk(v)){$('nmNote').textContent='2 to 16 letters, numbers, spaces, _ . or -';return}meta.name=v;save();$('nwrap').outerHTML='<div class="rank" id="rk">Posting…</div>';post()};
   }
-  if(adOn&&adReady&&g.echoes>=3&&!g.rewarded){
-    adBreak({type:'reward',name:'double-echoes',
-      beforeAd(){adMuted=true},afterAd(){adMuted=false},
-      beforeReward(show){const b=$('bRw');if(!b||view!=='over'||game!==g)return;b.hidden=false;b.onclick=()=>{b.disabled=true;show()}},
-      adViewed(){g.rewarded=true;const before=unlocked(meta);meta.total+=g.echoes;save();const after=unlocked(meta);const nu=CHARS.filter((c,i)=>after[i]&&!before[i]);if($('bRw'))$('bRw').hidden=true;if($('cp'))$('cp').textContent=`+${g.echoes} echoes added`+(nu.length?` · unlocked ${nu.map(c=>c.n).join(', ')}!`:'')},
-      adDismissed(){if($('bRw'))$('bRw').hidden=true;if($('cp'))$('cp').textContent='Ad closed early, so no bonus this time'},
-      adBreakDone(){adMuted=false}})
+  if(rewardOK()&&g.echoes>=3&&!g.rewarded&&sessionRuns-lastOffer>=3){
+    lastOffer=sessionRuns;const b=$('bRw');b.hidden=false;
+    b.onclick=()=>{if(adBusy)return;b.disabled=true;$('cp').textContent='Loading ad…';
+      rewardAd(()=>{g.rewarded=true;const before=unlocked(meta);meta.total+=g.echoes;save();const after=unlocked(meta);const nu=CHARS.filter((c,i)=>after[i]&&!before[i]);b.hidden=true;$('cp').textContent=`+${g.echoes} echoes added`+(nu.length?` · unlocked ${nu.map(c=>c.n).join(', ')}!`:'')},
+               ()=>{b.hidden=true;$('cp').textContent='No ad available right now, so no bonus this time'})};
   }
   $('bAgain').focus({preventScroll:true});
 }
@@ -531,7 +564,7 @@ function frame(now){
   draw(paused?0:dt);
   requestAnimationFrame(frame);
 }
-resize();setMute();hdr();showMenu();requestAnimationFrame(frame);
+resize();setMute();hdr();showMenu();portalInit();requestAnimationFrame(frame);
 }
 </script>
 </body></html>

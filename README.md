@@ -28,3 +28,15 @@ Ad rules in the code: no ads in a session's first 2 runs, then at most one every
 ## Known limits
 
 Scores are submitted by the browser, so a determined cheater can post a fake score. Inputs are validated, and each player keeps only their best per board. The next step is server-side replay checks: runs are deterministic, so the server can re-simulate a run from its inputs.
+
+## Portal builds (CrazyGames, Poki)
+
+`python3 tools/build.py` writes `portals/crazygames/` and `portals/poki/` plus zips in `dist/`. Cover art is in `dist/art/`.
+
+- Both use the portal's own SDK for ads (midgame/commercial break between runs, optional rewarded "double echoes"), fire gameplay start/stop events, embed their fonts, and have no outgoing links.
+- The daily play limit exists only on the own site: both portals require rewarded ads to be optional and the game to stay fully playable with an ad blocker.
+- Poki blocks outside requests, so its build has no global leaderboard.
+
+## Daily play limit (own site)
+
+15 free plays a day, +5 per rewarded ad, refilled at local midnight. It switches on only once AdSense ads are actually serving; if an ad can't load, players get the plays anyway.
