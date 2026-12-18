@@ -38,6 +38,7 @@ def portal(platform):
     s = set_const(s, r"const PLATFORM='[a-z]+';", "const PLATFORM='%s';" % platform)
     s = set_const(s, r"const ADS=\{client:'[^']*',", "const ADS={client:'',")
     s = set_const(s, r"const PUBLIC_URL='[^']*';", "const PUBLIC_URL='';")       # no outgoing links on portals
+    s = s.replace('<meta name="google-adsense-account" content="ca-pub-7512885816076767">\n', '')
     s = sub(s, GOOGLE_FONTS, embedded_fonts())
     if platform == 'crazygames':
         s = sub(s, '<meta charset="utf-8">', '<meta charset="utf-8">\n<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>')
@@ -53,6 +54,7 @@ def portal(platform):
 def artifact():
     s = SRC
     s = set_const(s, r"const LB=\{url:'[^']*',key:'[^']*'\};", "const LB={url:'',key:''};")   # page CSP blocks outside calls
+    s = set_const(s, r"const ADS=\{client:'[^']*',", "const ADS={client:'',")
     s = sub(s, '<button id="mute" aria-label="Toggle sound">Sound on</button>',
                '<button id="mute" aria-label="Toggle sound">Sound on</button><claude-share></claude-share>')
     return s
