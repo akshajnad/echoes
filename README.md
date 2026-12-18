@@ -16,6 +16,15 @@ One self-contained `index.html`: no build step, no dependencies.
 3. Project Settings → API: copy the Project URL and the publishable (anon) key. Both are meant to be public.
 4. In `index.html`, fill in `const LB={url:'',key:''};`.
 
+## Turn on ads (Google AdSense H5 Games Ads)
+
+1. Sign up at adsense.google.com and add the site.
+2. Put your publisher id in `index.html`: `const ADS={client:'ca-pub-…', …}`.
+3. Add an `ads.txt` with the line AdSense gives you at the root of the domain (for a github.io site that's the `akshajnad.github.io` repo; with a custom domain, in this repo).
+4. Apply for H5 Games Ads (beta) in AdSense so the between-run and rewarded formats serve.
+
+Ad rules in the code: no ads in a session's first 2 runs, then at most one every 3rd run and 120 s apart, only at the game-over screen. An optional "watch an ad" doubles a run's echoes toward character unlocks; it never touches leaderboard scores. Add `?adtest` to the URL to load Google's test ads. If an ad blocker stops the ad script, the game runs normally.
+
 ## Known limits
 
 Scores are submitted by the browser, so a determined cheater can post a fake score. Inputs are validated, and each player keeps only their best per board. The next step is server-side replay checks: runs are deterministic, so the server can re-simulate a run from its inputs.

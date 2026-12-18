@@ -92,6 +92,8 @@ canvas.hide{cursor:none}
 {
 /* ---------- config ---------- */
 const LB={url:'https://omfufpwhyhzjykbbanzc.supabase.co',key:'sb_publishable_0ckP6D4s8Yn2N3I4hYNMEw_fsAKPX6T'};           /* Supabase project URL + publishable (anon) key — both are public by design */
+/* Ads: paste your AdSense publisher id (looks like ca-pub-1234567890123456). Empty = no ads. */
+const ADS={client:'',firstAfter:2,every:3,gap:120};   /* no ads in a session's first 2 runs, then at most every 3rd run and 120 s apart */
 const PUBLIC_URL='https://akshajnad.github.io/echoes/';
 const W=1000,PR=22,GR=19,OR=24,SR=21,SPEED=600,GRACE=0.8,FAST=1.8,STEP=1/60,TAU=Math.PI*2;
 const NOTES=[0,2,4,7,9,12,14,16,19];
@@ -108,6 +110,22 @@ if(old&&!store.get('meta2',null)){meta.total=old.total||0;meta.streak=old.streak
 if(!meta.pid)meta.pid=uuid();
 const save=()=>store.set('meta2',meta);save();
 let muted=store.get('muted',false);
+/* ---------- ads (Google H5 Games Ads / Ad Placement API) ---------- */
+const adOn=/^ca-pub-\d{10,20}$/.test(ADS.client);
+let adReady=false,adBusy=false,adMuted=false,adLast=0,adLastRun=0,sessionRuns=0;
+window.adsbygoogle=window.adsbygoogle||[];
+const adBreak=o=>window.adsbygoogle.push(o),adConfig=o=>window.adsbygoogle.push(o);
+if(adOn){const sc=document.createElement('script');sc.async=true;sc.crossOrigin='anonymous';sc.src='https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='+ADS.client;sc.setAttribute('data-ad-client',ADS.client);sc.setAttribute('data-ad-frequency-hint',ADS.gap+'s');if(/[?&]adtest/.test(location.search))sc.setAttribute('data-adbreak-test','on');document.head.appendChild(sc);
+  adConfig({preloadAdBreaks:'on',sound:muted?'off':'on',onReady:()=>{adReady=true}})}
+/* interstitial between runs: never in the first runs of a session, then every few runs with a minimum gap */
+function maybeAd(next){
+  const ok=adOn&&adReady&&!adBusy&&sessionRuns>ADS.firstAfter&&sessionRuns-adLastRun>=ADS.every&&(Date.now()-adLast)/1000>=ADS.gap;
+  if(!ok){next();return}
+  adBusy=true;let done=false,started=false;
+  const fin=()=>{if(done)return;done=true;adBusy=false;adMuted=false;next()};
+  setTimeout(()=>{if(!started)fin()},2500);
+  adBreak({type:'next',name:'between-runs',beforeAd(){started=true;adMuted=true;adLast=Date.now();adLastRun=sessionRuns},afterAd(){adMuted=false},adBreakDone:fin});
+}
 
 /* ---------- dates ---------- */
 const pad=n=>String(n).padStart(2,'0');
@@ -192,7 +210,7 @@ function nameOk(s){if(!/^[A-Za-z0-9 _.-]{2,16}$/.test(s))return false;const z=s.
 /* ---------- audio ---------- */
 let ac=null;
 function audio(){if(!ac){try{ac=new(window.AudioContext||window.webkitAudioContext)()}catch(e){ac=null}}if(ac&&ac.state==='suspended')ac.resume().catch(()=>{})}
-function tone(f,d,type,v,slide){if(!ac||muted)return;const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t+d);g.gain.setValueAtTime(v||.15,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+d+.02)}
+function tone(f,d,type,v,slide){if(!ac||muted||adMuted)return;const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t+d);g.gain.setValueAtTime(v||.15,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+d+.02)}
 const sfx={
   pick(c){const n=NOTES[Math.min(c-1,NOTES.length-1)];const f=523.25*Math.pow(2,n/12);tone(f,.18,'sine',.2);tone(f*2,.12,'triangle',.06)},
   graze(){tone(1500,.05,'square',.04)},
@@ -251,14 +269,14 @@ addEventListener('keydown',e=>{
   if(e.target&&e.target.tagName==='INPUT')return;
   const k=e.key.toLowerCase();keys[k]=true;
   if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();
-  if(k==='m'){muted=!muted;store.set('muted',muted);setMute();return}
-  if(mode==='over'&&(k===' '||k==='enter')){if(game&&game.won&&game.cfg.l<LEVELS.length-1)newGame({m:'level',l:game.cfg.l+1});else newGame(lastCfg);return}
+  if(k==='m'){muted=!muted;store.set('muted',muted);setMute();if(adOn)adConfig({sound:muted?'off':'on'});return}
+  if(mode==='over'&&(k===' '||k==='enter')){if(adBusy)return;const nx=game&&game.won&&game.cfg.l<LEVELS.length-1?{m:'level',l:game.cfg.l+1}:lastCfg;maybeAd(()=>newGame(nx));return}
   if(mode==='menu'&&view==='menu'&&(k===' '||k==='enter')){newGame({m:'daily'});return}
   if(k==='escape'){if(mode==='play'&&!paused)pause();else showMenu();return}
   if(paused&&mode==='play')resume();
 });
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
-$('mute').onclick=()=>{audio();muted=!muted;store.set('muted',muted);setMute()};
+$('mute').onclick=()=>{audio();muted=!muted;store.set('muted',muted);setMute();if(adOn)adConfig({sound:muted?'off':'on'})};
 function pause(){if(mode==='play'&&game&&!game.dead&&!paused){paused=true;ov.hidden=false;view='pause';ov.innerHTML=`<div class="card"><h2>Paused</h2><p class="sub">${game.echoes} echoes are waiting for you.</p><div class="row"><button class="pri" id="bRes">Resume</button><button class="out" id="bMenu">Quit to menu</button></div></div>`;$('bRes').onclick=resume;$('bMenu').onclick=showMenu}}
 function resume(){paused=false;ov.hidden=true}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
@@ -324,7 +342,7 @@ function end(reason){
   else{shake=26;burst(g.p.x,g.p.y,ch.c,40,10);burst(g.p.x,g.p.y,'#e8fbf7',16,6);sfx.die()}
   cv.classList.remove('hide');
   const before=unlocked(meta);
-  meta.runs++;meta.total+=g.echoes;meta.bestRun=Math.max(meta.bestRun,g.echoes);meta.bestGrazes=Math.max(meta.bestGrazes,g.grazes);
+  meta.runs++;sessionRuns++;meta.total+=g.echoes;meta.bestRun=Math.max(meta.bestRun,g.echoes);meta.bestGrazes=Math.max(meta.bestGrazes,g.grazes);
   const m=g.cfg.m;
   if(m==='level'){
     if(g.won){const par=g.L.par;g.stars=g.t<=par*.75?3:g.t<=par?2:1;g.newStars=Math.max(0,g.stars-(meta.levels[g.cfg.l]||0));meta.levels[g.cfg.l]=Math.max(meta.levels[g.cfg.l]||0,g.stars)}
@@ -359,7 +377,7 @@ function showMenu(){
    <button class="sec mode" id="mLv">Levels<small>${starsOf(meta)} / ${LEVELS.length*3} stars</small></button>
   </div>
   <div class="row"><button class="out" id="mCh"><img src="${iconOf(meta.ch)}" alt="" width="30" height="30" style="vertical-align:middle;margin:-6px 6px -6px -8px">Characters ${unlocked(meta).filter(Boolean).length}/${CHARS.length}</button><button class="out" id="mLb">Leaderboard</button></div>
-  <div class="hint">Mouse, drag or WASD to move · Space to retry · Esc to pause</div></div>`,'menu');
+  <div class="hint">Mouse, drag or WASD to move · Space to retry · Esc to pause${PUBLIC_URL?` · <a href="${PUBLIC_URL}privacy.html" style="color:inherit">Privacy</a>`:''}</div></div>`,'menu');
   $('mDaily').onclick=()=>newGame({m:'daily'});$('mEnd').onclick=()=>newGame({m:'endless'});$('mBlitz').onclick=()=>newGame({m:'blitz'});$('mDark').onclick=()=>newGame({m:'dark'});
   $('mLv').onclick=showLevels;$('mCh').onclick=showChars;$('mLb').onclick=()=>showBoard('daily');
 }
@@ -415,15 +433,24 @@ function showOver(){
   const primary=isLv&&g.won&&g.cfg.l<LEVELS.length-1?'Next level':'Again';
   show(`<div class="card"><h2>${REASON[g.reason](g)}</h2>${body}<div>${badges}</div>${lbBlock}${goal}
   <div class="row" style="margin-top:16px"><button class="pri" id="bAgain">${primary}</button>${isLv&&g.won?'<button class="out" id="bRetry">Retry</button>':''}<button class="sec" id="bShare">Share</button><button class="out" id="bMenu">${isLv?'Levels':'Menu'}</button></div>
+  <button class="out" id="bRw" hidden style="margin-top:4px">Watch an ad to double this run\u2019s ${g.echoes} echoes toward unlocks</button>
   <div class="note" id="cp"></div></div>`,'over');
-  $('bAgain').onclick=()=>{if(primary==='Next level')newGame({m:'level',l:g.cfg.l+1});else newGame(g.cfg)};
-  if($('bRetry'))$('bRetry').onclick=()=>newGame(g.cfg);
-  $('bMenu').onclick=isLv?showLevels:showMenu;
+  $('bAgain').onclick=()=>maybeAd(()=>{if(primary==='Next level')newGame({m:'level',l:g.cfg.l+1});else newGame(g.cfg)});
+  if($('bRetry'))$('bRetry').onclick=()=>maybeAd(()=>newGame(g.cfg));
+  $('bMenu').onclick=()=>maybeAd(isLv?showLevels:showMenu);
   $('bShare').onclick=()=>{const t=shareText(g);const ok=()=>{$('cp').textContent='Copied. Paste it anywhere.'};try{navigator.clipboard.writeText(t).then(ok,()=>fallback(t))}catch(e){fallback(t)}};
   if(ranked&&online()){
     const post=()=>{const board=MODES[g.cfg.m].board();lbSubmit(board,g.score).then(()=>lbRank(board,g.score)).then(r=>{if($('rk'))$('rk').textContent=r?`#${r.toLocaleString()} ${g.cfg.m==='daily'?'worldwide today':'worldwide'}`:'Posted to the global board'}).catch(()=>{if($('rk'))$('rk').textContent='Couldn\u2019t reach the global board'})};
     if(meta.name)post();
     else $('nf').onsubmit=e=>{e.preventDefault();const v=$('nm').value.trim();if(!nameOk(v)){$('nmNote').textContent='2 to 16 letters, numbers, spaces, _ . or -';return}meta.name=v;save();$('nwrap').outerHTML='<div class="rank" id="rk">Posting…</div>';post()};
+  }
+  if(adOn&&adReady&&g.echoes>=3&&!g.rewarded){
+    adBreak({type:'reward',name:'double-echoes',
+      beforeAd(){adMuted=true},afterAd(){adMuted=false},
+      beforeReward(show){const b=$('bRw');if(!b||view!=='over'||game!==g)return;b.hidden=false;b.onclick=()=>{b.disabled=true;show()}},
+      adViewed(){g.rewarded=true;const before=unlocked(meta);meta.total+=g.echoes;save();const after=unlocked(meta);const nu=CHARS.filter((c,i)=>after[i]&&!before[i]);if($('bRw'))$('bRw').hidden=true;if($('cp'))$('cp').textContent=`+${g.echoes} echoes added`+(nu.length?` · unlocked ${nu.map(c=>c.n).join(', ')}!`:'')},
+      adDismissed(){if($('bRw'))$('bRw').hidden=true;if($('cp'))$('cp').textContent='Ad closed early, so no bonus this time'},
+      adBreakDone(){adMuted=false}})
   }
   $('bAgain').focus({preventScroll:true});
 }
