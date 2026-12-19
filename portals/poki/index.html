@@ -294,7 +294,8 @@ async function lbSubmit(board,score){
   const r=await timed(fetch(`${LB.url}/rest/v1/rpc/submit_score`,{method:'POST',headers:hdrs({'Content-Type':'application/json'}),body:JSON.stringify({p_board:board,p_player:meta.pid,p_name:meta.name,p_score:Math.floor(score),p_ch:meta.ch})}));if(!r.ok)throw new Error(r.status)}
 async function lbRank(board,score){const r=await timed(fetch(`${LB.url}/rest/v1/scores?select=name&board=eq.${encodeURIComponent(board)}&score=gt.${Math.floor(score)}`,{method:'HEAD',headers:hdrs({Prefer:'count=exact'})}));if(!r.ok)throw new Error(r.status);const cr=r.headers.get('content-range')||'';const n=parseInt(cr.split('/')[1],10);return isNaN(n)?null:n+1}
 /* ---------- accounts (web build only): Supabase Auth with Google, cloud save ---------- */
-const AUTH_ON=PLATFORM==='web'&&online();
+const ACCOUNTS=true;
+const AUTH_ON=ACCOUNTS&&PLATFORM==='web'&&online();
 var ACC=AUTH_ON?store.get('auth',null):null,SYNC={t:0,busy:false,last:0,err:'',dirty:false},authNote='';
 function claims(t){try{return JSON.parse(decodeURIComponent(escape(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')))))}catch(e){return{}}}
 function authH(extra){return Object.assign({apikey:LB.key,Authorization:'Bearer '+ACC.at},extra||{})}
