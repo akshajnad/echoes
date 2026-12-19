@@ -189,7 +189,7 @@ const MODES={
   daily:{n:'Daily #'+dayNum,board:()=>'daily-'+todayKey},
   endless:{n:'Endless',board:()=>'endless'},
   blitz:{n:'Blitz',board:()=>'blitz',time:45},
-  dark:{n:'Lights Out',board:()=>'dark',dark:true},
+  dark:{n:'Lights Out',board:()=>'dark',dark:true,tw:'dark'},
   level:{n:'Level'}
 };
 const TWISTS={
@@ -203,13 +203,16 @@ const TWISTS={
  comet:{n:'Comet',d:'You can\u2019t stop. Just steer',c:'#ffd23f'},
  catch:{n:'Catch',d:'The orbs swim away from you',c:'#7cf29a'},
  barrage:{n:'Barrage',d:'Puffers fire spikes. Hide behind your ghosts',c:'#ffcf5a'},
+ dark:{n:'Lights Out',d:'Pitch black. You only see their eyes',c:'#8f7bff'},
  roulette:{n:'Roulette',d:'A new twist every 5 orbs',c:'#ff7fd0'}
 };
-const RL=['spin','hunted','mirror','squeeze','ice','comet','catch','barrage'];
+const TW11=['spin','hunted','mirror','conga','squeeze','warp','ice','comet','catch','barrage','roulette'];
+const RL=['spin','hunted','mirror','squeeze','ice','comet','catch','barrage','dark'];
 const DAILY_TW=['spin','hunted','mirror','squeeze','warp','ice','comet','catch','barrage','conga'];
 const dailyTw=dayNum>=2?DAILY_TW[hash('tw'+todayKey)%DAILY_TW.length]:null;
-for(const k in TWISTS)MODES['tw-'+k]={n:TWISTS[k].n,board:()=>'tw-'+k,tw:k};
-function twFlags(k,tw){if(k==='warp'){tw.wrap=1;tw.portals=1}else tw[k]=1}
+for(const k in TWISTS)if(!MODES[k])MODES['tw-'+k]={n:TWISTS[k].n,board:()=>'tw-'+k,tw:k};
+const twMode=k=>MODES[k]?k:'tw-'+k;
+function twFlags(k,tw){if(k==='warp'){tw.wrap=1;tw.portals=1}else if(k!=='dark')tw[k]=1}
 const LEVELS=[
  {n:'First echo',goal:5,par:12,tip:'Grab the orb. Each one leaves a ghost of the path you took.'},
  {n:'Company',goal:10,par:24,tip:'Ghosts replay your path back and forth, forever.'},
@@ -263,7 +266,7 @@ const CHARS=[
   d(k,x,y,r,fx,fy){k.strokeStyle=this.c;k.lineWidth=r*.12;for(const s of[-1,1]){k.beginPath();k.moveTo(x+s*r*.3,y-r*.7);k.lineTo(x+s*r*.6,y-r*1.25);k.stroke()}k.fillStyle='#ff7fd0';C(k,x-r*.6,y-r*1.28,r*.17);C(k,x+r*.6,y-r*1.28,r*.17);k.fillStyle=this.c;C(k,x,y,r);k.fillStyle='#fff';C(k,x+fx*r*.12,y-r*.12+fy*r*.1,r*.48);k.fillStyle='#14202a';C(k,x+fx*r*.3,y-r*.12+fy*r*.25,r*.24);k.strokeStyle='#3d5a0a';k.lineWidth=r*.09;k.beginPath();k.moveTo(x-r*.25,y+r*.55);k.lineTo(x+r*.25,y+r*.55);k.stroke()}},
  {n:'Pumpkin',c:'#ff8a00',req:'10 echoes in Lights Out',ok:m=>m.darkBest>=10,prog:m=>[m.darkBest,10],
   d(k,x,y,r){k.fillStyle='#3f8f2e';k.fillRect(x-r*.1,y-r*1.22,r*.2,r*.4);k.fillStyle='#e06b00';E(k,x-r*.42,y,r*.62,r*.9);E(k,x+r*.42,y,r*.62,r*.9);k.fillStyle=this.c;E(k,x,y,r*.62,r*.96);k.fillStyle='#ffe066';for(const s of[-1,1]){k.beginPath();k.moveTo(x+s*r*.15,y-r*.05);k.lineTo(x+s*r*.55,y-r*.05);k.lineTo(x+s*r*.35,y-r*.42);k.closePath();k.fill()}k.beginPath();k.moveTo(x-r*.5,y+r*.25);for(let i=0;i<=6;i++)k.lineTo(x-r*.5+i*r/6,y+r*(i%2?.38:.25));k.lineTo(x+r*.45,y+r*.52);k.lineTo(x-r*.45,y+r*.52);k.closePath();k.fill()}},
- {n:'Puffer',c:'#ffcf5a',req:'Play every twist',ok:m=>Object.keys(m.twp||{}).length>=Object.keys(TWISTS).length,prog:m=>[Object.keys(m.twp||{}).length,Object.keys(TWISTS).length],
+ {n:'Puffer',c:'#ffcf5a',req:'Play every twist',ok:m=>TW11.every(k=>(m.twp||{})[k]),prog:m=>[TW11.filter(k=>(m.twp||{})[k]).length,TW11.length],
   d(k,x,y,r,fx,fy){drawPuffer(k,x,y,r*.82,0,fx,fy)}},
  {n:'Lurker',c:'#2a3a6b',req:'Clear every level',ok:m=>clearedOf(m)>=LEVELS.length,prog:m=>[clearedOf(m),LEVELS.length],
   d(k,x,y,r,fx,fy,t){drawLurker(k,x,y,r*.85,fx<-.2?Math.PI:0,t||0)}},
@@ -478,7 +481,7 @@ function spawnItem(g){
 }
 function spawnHaz(g){
   const E=g.ER,p=g.p;
-  const type=pickW(E,HAZ,k=>!g.hz.some(h=>h.type===k)&&!(k==='ink'&&g.dark)&&!(k==='shark'&&g.echoes<5)&&!(k==='surge'&&g.ghosts.length<4)&&!(k==='jelly'&&g.echoes<4));
+  const type=pickW(E,HAZ,k=>!g.hz.some(h=>h.type===k)&&!(k==='ink'&&g.dark)&&!(k==='shark'&&g.echoes<5)&&!(k==='surge'&&g.ghosts.length<4)&&!(k==='jelly'&&g.echoes<4)&&!(k==='shark'&&g.tw.hunted)&&!(k==='surge'&&g.tw.conga)&&!(k==='current'&&(g.tw.comet||g.tw.ice))&&!(k==='wall'&&g.tw.squeeze));
   if(!type)return false;
   const H=HAZ[type],h={type,t0:g.t,warn:H.warn,dur:H.dur,state:'warn'};
   if(type==='wall'){let okR=null;for(let i=0;i<40&&!okR;i++){const hor=E()<.5,L=240+E()*140,w=hor?L:46,hh=hor?46:L,x=60+E()*(880-w),y=120+E()*(820-hh),r=[x,y,w,hh];
@@ -497,15 +500,16 @@ function spawnHaz(g){
 }
 function schedule(g){
   if(!g.evOn||g.echoes<2)return;
-  if(g.nextEv==null){g.nextEv=g.t+2+g.ER()*2;return}
+  if(g.nextEv==null){g.nextEv=g.t+1.5+g.ER()*1.5;return}
   if(g.t<g.nextEv)return;
   const nHz=g.hz.length,nIt=g.items.length;
-  let haz=g.ER()<Math.min(.62,.34+g.echoes*.012);
-  if(g.evOn==='pow'||(haz&&nHz>=2))haz=false;
-  if(!haz&&nIt>=2&&g.evOn!=='pow')haz=nHz<2;
+  const lite=g.evOn==='lite',cap=lite?1:2;
+  let haz=g.ER()<Math.min(.62,.42+g.echoes*.012)*(lite?.75:1);
+  if(haz&&nHz>=cap)haz=false;
+  if(!haz&&nIt>=2)haz=nHz<cap;
   const ok=haz?spawnHaz(g):nIt<2?spawnItem(g):false;
   if(!ok&&haz&&nIt<2)spawnItem(g);
-  g.nextEv=g.t+Math.max(4.2,8.5-g.echoes*.12)+g.ER()*3;
+  g.nextEv=g.t+Math.max(3.6,7-g.echoes*.12)+g.ER()*2.5;
 }
 function useHalo(g,x,y){if(!g.halo)return false;g.halo=false;g.fx.phase=g.t+1.2;burst(x,y,'#ffd23f',30,9);floatText(g.p.x,g.p.y-44,'Halo saved you!','#ffd23f');shake=10;sfx.boom();return true}
 function lethal(g,reason){if(on(g,'phase'))return false;if(useHalo(g,g.p.x,g.p.y))return false;end(reason);return true}
@@ -550,6 +554,7 @@ function banner(g,n,d,dur){g.banner={n,d,t:g.t,dur:dur||2.8}}
 function placePortals(g){const E=g.ER,pts=[];for(let i=0;i<400&&pts.length<4;i++){const x=130+E()*740,y=190+E()*700;if(Math.hypot(x-g.p.x,y-g.p.y)<150||Math.hypot(x-g.orb.x,y-g.orb.y)<110)continue;if(pts.some(q=>Math.hypot(q.x-x,q.y-y)<260))continue;pts.push({x,y})}
   if(pts.length<4)return;g.po=[{a:pts[0],b:pts[1],c:'#ff9a3c'},{a:pts[2],b:pts[3],c:'#5ff2ff'}];g.pin=null}
 function setTwist(g,k,on){
+  if(k==='dark'){g.dark=!!on;if(on)sfx.warn();return}
   if(on){g.tw[k]=1;if(k==='comet'){g.hd=g.t<.1?-Math.PI/2:Math.atan2(g.p.fy,g.p.fx)}if(k==='ice'){g.v.x=0;g.v.y=0}if(k==='barrage'&&!g.pf.length){g.pf=[0,1,2,3].map(e=>({e,u:e===0?.5:.2+g.ER()*.6,dir:g.ER()<.5?1:-1,inf:0,fire:0}));g.nf=g.t+1.6}}
   else{delete g.tw[k];if(k==='barrage'){for(const f of g.pf){const q=pufPos(f);burst(q[0],q[1],'#ffcf5a',10,5)}g.pf=[];for(const z of g.sp)burst(z.x,z.y,'#ffcf5a',5,3);g.sp=[]}if(k==='catch'){g.orb.vx=0;g.orb.vy=0}}
 }
@@ -653,7 +658,7 @@ function newGame(cfg){
   game={cfg,L,p:{x:st[0],y:st[1],fx:0,fy:1},ghosts:[],seg:[],prev:{x:st[0],y:st[1]},orb:null,score:0,echoes:0,combo:1,t:0,segStart:0,grazes:0,marks:[],dead:false,trail:[],killer:null,ago:0,
     walls:L&&L.walls?L.walls:[],sents:(L&&L.sent?L.sent:[]).map(s=>({p:s.p,s:s.s,d:0,x:s.p[0][0],y:s.p[0][1]})),
     dark:!!(M.dark||(L&&L.dark)),fuse:L&&L.fuse||0,fuseLeft:0,timeLeft:M.time||0,goal:L?L.goal:0,reason:'',won:false,
-    items:[],hz:[],fx:{},halo:false,rings:[],evOn:L?false:twk?'pow':true,nextEv:null,
+    items:[],hz:[],fx:{},halo:false,rings:[],evOn:L?false:twk&&twk!=='dark'?'lite':true,nextEv:null,
     tw,view:{a:0,sx:1,ta:0,tsx:1},v:{x:0,y:0},hd:-Math.PI/2,kb:{x:0,y:0},sq:0,lk:null,pf:[],sp:[],nf:0,po:null,pin:null,hist:null,hn:0,banner:null,rl:null,tgx:null,tgy:null,
     mv:(L&&L.mv||[]).map(m=>{const xs=[m.p[0][0],m.p[1][0]],ys=[m.p[0][1],m.p[1][1]];return{p:m.p,s:m.s,w:m.w,h:m.h,len:Math.hypot(xs[1]-xs[0],ys[1]-ys[0])||1,r:[xs[0],ys[0],m.w,m.h],sw:[Math.min(...xs),Math.min(...ys),Math.abs(xs[1]-xs[0])+m.w,Math.abs(ys[1]-ys[0])+m.h]}}),
     gt:(L&&L.gt||[]).map(q=>({r:q.r,per:q.per,off:q.off,open:true,shut:-9})),bm:(L&&L.bm||[]).map(b=>Object.assign({a:b.a0},b)),gy:(L&&L.gy||[]).map(v=>Object.assign({st:0,n:-1},v)),bp:(L&&L.bp||[]).map(b=>Object.assign({hit:-9},b)),bt:L&&L.bt||[],ER:cfg.m==='daily'?mulberry(hash('events'+todayKey)):mulberry((Math.random()*4294967296)>>>0)};
@@ -829,14 +834,13 @@ function showMenu(){
   <div class="grid2">
    <button class="sec mode" id="mEnd">Endless<small>${b.endless?'best '+b.endless.toLocaleString():'classic run'}</small></button>
    <button class="sec mode" id="mBlitz">Blitz<small>${b.blitz?'best '+b.blitz.toLocaleString():'45 seconds, go'}</small></button>
-   <button class="sec mode" id="mDark">Lights Out<small>${b.dark?'best '+b.dark.toLocaleString():'you see their eyes'}</small></button>
    <button class="sec mode" id="mLv">Levels<small>${starsOf(meta)} / ${LEVELS.length*3} stars</small></button>
+   <button class="sec mode twm" id="mTw">Twists<small>${Object.keys(TWISTS).length} ways to play</small></button>
   </div>
-  <button class="sec mode wide twm" id="mTw">Twists<small>${Object.keys(TWISTS).length} strange new ways to play</small></button>
   ${AUTH_ON&&!ACC?'<div class="sub"><button class="lnk" id="mAcc" type="button">Sign in</button> to save your progress on every device</div>':''}
   <div class="row"><button class="out" id="mFg">Field guide</button><button class="out" id="mCh"><img src="${iconOf(meta.ch)}" alt="" width="30" height="30" style="vertical-align:middle;margin:-6px 6px -6px -8px">Characters ${unlocked(meta).filter(Boolean).length}/${CHARS.length}</button>${online()||PLATFORM==='web'?'<button class="out" id="mLb">Leaderboard</button>':''}</div>
   <div class="hint">Mouse, drag or WASD to move · Space to retry · Esc to pause · <button class="lnk" id="mPriv">Privacy &amp; terms</button></div></div>`,'menu');
-  $('mPriv').onclick=()=>showPrivacy(showMenu);$('mDaily').onclick=()=>newGame({m:'daily'});$('mEnd').onclick=()=>newGame({m:'endless'});$('mBlitz').onclick=()=>newGame({m:'blitz'});$('mDark').onclick=()=>newGame({m:'dark'});
+  $('mPriv').onclick=()=>showPrivacy(showMenu);$('mDaily').onclick=()=>newGame({m:'daily'});$('mEnd').onclick=()=>newGame({m:'endless'});$('mBlitz').onclick=()=>newGame({m:'blitz'});
   $('mLv').onclick=showLevels;$('mTw').onclick=showTwists;if($('mAcc'))$('mAcc').onclick=()=>showAccount(showMenu);$('mCh').onclick=showChars;$('mFg').onclick=showGuide;if($('mLb'))$('mLb').onclick=()=>showBoard('daily');
 }
 function showPrivacy(back){
@@ -867,16 +871,17 @@ function twIcon(k,type,x,y,r){
   else if(type==='comet'){k.lineWidth=r*.1;for(const o of[-.22,0,.22]){k.beginPath();k.moveTo(x-r*.6,y+r*.35+o*r);k.lineTo(x-r*.05,y+o*r*.4);k.stroke()}C(k,x+r*.18,y-r*.12,r*.28)}
   else if(type==='catch'){k.fillStyle='#ffd23f';C(k,x+r*.08,y,r*.36);k.fillStyle=D;k.beginPath();k.moveTo(x-r*.22,y);k.lineTo(x-r*.62,y-r*.26);k.lineTo(x-r*.62,y+r*.26);k.closePath();k.fill();C(k,x+r*.2,y-r*.08,r*.07);k.lineWidth=r*.07;for(const o of[-.4,.4]){k.beginPath();k.moveTo(x+r*.56,y+o*r);k.lineTo(x+r*.72,y+o*r*1.1);k.stroke()}}
   else if(type==='barrage'){drawPuffer(k,x,y+r*.04,r*.46,0,1,0)}
+  else if(type==='dark'){k.fillStyle='#120f2e';C(k,x,y,r*.7);k.fillStyle='#ffe066';for(const o of[-1,1]){k.beginPath();k.ellipse(x+o*r*.24,y,r*.12,r*.17,0,0,TAU);k.fill()}k.fillStyle='#120f2e';for(const o of[-1,1])C(k,x+o*r*.24+r*.03,y+r*.03,r*.06)}
   else if(type==='roulette'){k.lineWidth=r*.1;k.beginPath();k.arc(x,y,r*.55,0,TAU);k.stroke();for(let i=0;i<6;i++){const a=i*TAU/6;k.beginPath();k.moveTo(x,y);k.lineTo(x+Math.cos(a)*r*.55,y+Math.sin(a)*r*.55);k.stroke()}C(k,x,y,r*.14);k.beginPath();k.moveTo(x,y-r*.62);k.lineTo(x-r*.13,y-r*.86);k.lineTo(x+r*.13,y-r*.86);k.closePath();k.fill()}
 }
 function showTwists(){
   const b=meta.bests;
-  show(`<div class="card"><h2>Twists</h2><p class="sub">Same game, new rules. Power-ups still show up, and every twist has its own leaderboard.</p><div class="fgg">${Object.keys(TWISTS).map(k=>`<button class="fg twb" data-k="${k}"><img src="${icoOf('t',k)}" alt=""><div><b>${TWISTS[k].n}${b['tw-'+k]?` <span class="bst">best ${b['tw-'+k].toLocaleString()}</span>`:''}</b><small>${TWISTS[k].d}</small></div></button>`).join('')}</div><div class="row"><button class="pri" id="bBack">Back</button></div></div>`,'twists');
-  ov.querySelectorAll('.twb').forEach(x=>x.onclick=()=>newGame({m:'tw-'+x.dataset.k}));$('bBack').onclick=showMenu;
+  show(`<div class="card"><h2>Twists</h2><p class="sub">Same game, new rules. Every twist has its own leaderboard.</p><div class="fgg">${Object.keys(TWISTS).map(k=>`<button class="fg twb" data-k="${k}"><img src="${icoOf('t',k)}" alt=""><div><b>${TWISTS[k].n}${b[twMode(k)]?` <span class="bst">best ${b[twMode(k)].toLocaleString()}</span>`:''}</b><small>${TWISTS[k].d}</small></div></button>`).join('')}</div><div class="row"><button class="pri" id="bBack">Back</button></div></div>`,'twists');
+  ov.querySelectorAll('.twb').forEach(x=>x.onclick=()=>newGame({m:twMode(x.dataset.k)}));$('bBack').onclick=showMenu;
 }
 function showGuide(){
   const row=(kind,k,o)=>`<div class="fg"><img src="${icoOf(kind,k)}" alt=""><div><b>${o.n}</b><small>${o.d}${o.dur?' · '+o.dur+'s':''}</small></div></div>`;
-  show(`<div class="card"><h2>Field guide</h2><p class="sub">Power-ups and hazards start showing up once you have 2 echoes in Endless, Blitz and Lights Out. Hazards flash a warning before they hit. Daily and Twist runs get power-ups only, since the twist is the hazard.</p>
+  show(`<div class="card"><h2>Field guide</h2><p class="sub">Power-ups and hazards start showing up once you have 2 echoes, in every mode except Levels. Hazards flash a warning before they hit. Twist and Daily runs get them a little less often.</p>
   <h3>Power-ups</h3><div class="fgg">${Object.keys(POW).map(k=>row('p',k,POW[k])).join('')}</div>
   <h3>Hazards</h3><div class="fgg">${Object.keys(HAZ).map(k=>row('h',k,HAZ[k])).join('')}</div>
   <div class="row"><button class="pri" id="bBack">Back</button></div></div>`,'guide');
@@ -894,9 +899,9 @@ function showLevels(){
   ov.querySelectorAll('.lv button').forEach(b=>b.onclick=()=>newGame({m:'level',l:+b.dataset.i}));
   $('bPlay').onclick=()=>newGame({m:'level',l:open});$('bBack').onclick=showMenu;
 }
-const BOARDS=[['daily','Today'],['endless','Endless'],['blitz','Blitz'],['dark','Lights Out'],['tw','Twists']];
+const BOARDS=[['daily','Today'],['endless','Endless'],['blitz','Blitz'],['tw','Twists']];
 function showBoard(tab,tk){
-  tk=tk||meta.lastTw||'spin';const key=tab==='tw'?'tw-'+tk:tab;
+  tk=tk||meta.lastTw||'spin';if(tab==='dark'){tab='tw';tk='dark'}const key=tab==='tw'?twMode(tk):tab;
   show(`<div class="card"><h2>Leaderboard</h2><div class="tabs">${BOARDS.map(([k,n])=>`<button data-k="${k}" aria-pressed="${k===tab}">${n}</button>`).join('')}</div>${tab==='tw'?`<div class="tabs sm">${Object.keys(TWISTS).map(k=>`<button data-t="${k}" aria-pressed="${k===tk}">${TWISTS[k].n}</button>`).join('')}</div>`:''}<ol class="lb" id="lbList"><li><span></span><span></span><span class="nm">Loading…</span><span></span></li></ol><div class="note" id="lbNote"></div><div class="row"><button class="pri" id="bBack">Back</button></div></div>`,'board');
   ov.querySelectorAll('.tabs button[data-k]').forEach(b=>b.onclick=()=>showBoard(b.dataset.k));ov.querySelectorAll('.tabs button[data-t]').forEach(b=>b.onclick=()=>showBoard('tw',b.dataset.t));$('bBack').onclick=showMenu;
   const board=MODES[key].board(),mine=tab==='daily'?meta.dailyBest[todayKey]||0:meta.bests[key]||0;
