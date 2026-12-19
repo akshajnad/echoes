@@ -835,7 +835,7 @@ function showMenu(){
    <button class="sec mode" id="mEnd">Endless<small>${b.endless?'best '+b.endless.toLocaleString():'classic run'}</small></button>
    <button class="sec mode" id="mBlitz">Blitz<small>${b.blitz?'best '+b.blitz.toLocaleString():'45 seconds, go'}</small></button>
    <button class="sec mode" id="mLv">Levels<small>${starsOf(meta)} / ${LEVELS.length*3} stars</small></button>
-   <button class="sec mode twm" id="mTw">Twists<small>${Object.keys(TWISTS).length} ways to play</small></button>
+   <button class="sec mode" id="mTw">Twists<small>${Object.keys(TWISTS).length} ways to play</small></button>
   </div>
   ${AUTH_ON&&!ACC?'<div class="sub"><button class="lnk" id="mAcc" type="button">Sign in</button> to save your progress on every device</div>':''}
   <div class="row"><button class="out" id="mFg">Field guide</button><button class="out" id="mCh"><img src="${iconOf(meta.ch)}" alt="" width="30" height="30" style="vertical-align:middle;margin:-6px 6px -6px -8px">Characters ${unlocked(meta).filter(Boolean).length}/${CHARS.length}</button>${online()||PLATFORM==='web'?'<button class="out" id="mLb">Leaderboard</button>':''}</div>
