@@ -20,24 +20,28 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-of
 button:disabled{cursor:default}
 </style></head><body>
 <style>
-header{width:100%;max-width:820px;display:flex;align-items:center;gap:12px;padding:10px 16px 8px;flex-wrap:wrap}
+header{width:100%;max-width:820px;display:flex;align-items:center;gap:12px;padding:10px 16px 8px;flex-wrap:wrap;position:relative;z-index:6}
 .logo{font:30px/1 'Lilita One',system-ui,sans-serif;color:var(--sun);letter-spacing:.5px}
 .tag{font-size:14px;opacity:.75}
 .stats{margin-left:auto;display:flex;gap:12px;align-items:center;font-size:14px}
 .stats b{font-weight:800;color:var(--sun)}
-#mute{min-height:44px;min-width:44px;padding:0 12px;background:#ffffff1a;font-size:14px}
+#mute,#acct{min-height:44px;min-width:44px;padding:0 12px;background:#ffffff1a;font-size:14px}
+#acct{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gbtn{display:inline-flex;align-items:center;justify-content:center;gap:12px;background:#fff;color:#1f1f1f;border:0;border-radius:999px;min-height:52px;padding:0 26px;font:800 17px Nunito,system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 0 #0003;margin:8px 0}
+.gbtn:hover{background:#f2f2f2}.gbtn svg{width:22px;height:22px}
+.danger{color:#ff9a8f}
 @media(max-width:460px){.tag{display:none}}
 </style>
 <header>
   <span class="logo">Echoes</span><span class="tag">dodge your past</span>
-  <div class="stats"><span id="hPlays" hidden>Plays <b id="hPlaysN">0</b></span><span>Stars <b id="hStars">0</b></span><span>Streak <b id="hStreak">0</b></span><button id="mute" aria-label="Toggle sound">Sound on</button></div>
+  <div class="stats"><span id="hPlays" hidden>Plays <b id="hPlaysN">0</b></span><span>Stars <b id="hStars">0</b></span><span>Streak <b id="hStreak">0</b></span><button id="acct" hidden>Sign in</button><button id="mute" aria-label="Toggle sound">Sound on</button></div>
 </header>
 <style>
 #stage{flex:1;width:100%;display:grid;place-items:center;padding:0 12px 14px;min-height:0}
 #box{position:relative;border-radius:24px;overflow:hidden;box-shadow:0 0 0 5px var(--deep),0 24px 60px #0007;background:#0a3b3d}
 canvas{display:block;width:100%;height:100%;touch-action:none}
 canvas.hide{cursor:none}
-#ov{position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:16px;background:#062627e8;overflow:auto}
+#ov{position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:72px 16px 16px;background:#062627e8;overflow:auto}
 #ov[hidden]{display:none}
 .card{text-align:center;max-width:500px;width:100%;padding:8px 0 20px}
 .card h1{font:clamp(54px,13vw,84px)/1 'Lilita One',system-ui,sans-serif;color:var(--sun);margin:0 0 6px;text-shadow:0 5px 0 #0006}
@@ -125,7 +129,7 @@ const old=store.get('meta',null);
 const meta=Object.assign({bests:{},dailyBest:{},total:0,ch:0,streak:0,bestStreak:0,lastDay:'',runs:0,bestRun:0,bestGrazes:0,darkBest:0,levels:{},name:'',pid:''},store.get('meta2',{}));
 if(old&&!store.get('meta2',null)){meta.total=old.total||0;meta.streak=old.streak||0;meta.bestStreak=old.streak||0;meta.lastDay=old.lastDay||'';meta.runs=old.runs||0;meta.dailyBest=old.dailyBest||{};meta.bests.endless=old.best||0}
 if(!meta.pid)meta.pid=uuid();
-const save=()=>store.set('meta2',meta);save();
+const save=()=>{store.set('meta2',meta);syncSoon()};save();
 let muted=store.get('muted',false);
 /* ---------- ads (Google H5 Games Ads / Ad Placement API) ---------- */
 const adOn=PLATFORM==='web'&&/^ca-pub-\d{10,20}$/.test(ADS.client);
@@ -286,8 +290,98 @@ const online=()=>!!(LB.url&&LB.key);
 function hdrs(extra){const h=Object.assign({apikey:LB.key},extra||{});if(LB.key.startsWith('eyJ'))h.Authorization='Bearer '+LB.key;return h}
 function timed(p){return Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(new Error('timeout')),10000))])}
 async function lbTop(board){const r=await timed(fetch(`${LB.url}/rest/v1/scores?select=name,score,ch&board=eq.${encodeURIComponent(board)}&order=score.desc,updated_at.asc&limit=25`,{headers:hdrs()}));if(!r.ok)throw new Error(r.status);return r.json()}
-async function lbSubmit(board,score){const r=await timed(fetch(`${LB.url}/rest/v1/rpc/submit_score`,{method:'POST',headers:hdrs({'Content-Type':'application/json'}),body:JSON.stringify({p_board:board,p_player:meta.pid,p_name:meta.name,p_score:Math.floor(score),p_ch:meta.ch})}));if(!r.ok)throw new Error(r.status)}
+async function lbSubmit(board,score){
+  if(ACC&&await authOK()){const r=await timed(fetch(`${LB.url}/rest/v1/rpc/submit_score_auth`,{method:'POST',headers:authH({'Content-Type':'application/json'}),body:JSON.stringify({p_board:board,p_name:meta.name,p_score:Math.floor(score),p_ch:meta.ch})}));if(!r.ok)throw new Error(r.status);return}
+  const r=await timed(fetch(`${LB.url}/rest/v1/rpc/submit_score`,{method:'POST',headers:hdrs({'Content-Type':'application/json'}),body:JSON.stringify({p_board:board,p_player:meta.pid,p_name:meta.name,p_score:Math.floor(score),p_ch:meta.ch})}));if(!r.ok)throw new Error(r.status)}
 async function lbRank(board,score){const r=await timed(fetch(`${LB.url}/rest/v1/scores?select=name&board=eq.${encodeURIComponent(board)}&score=gt.${Math.floor(score)}`,{method:'HEAD',headers:hdrs({Prefer:'count=exact'})}));if(!r.ok)throw new Error(r.status);const cr=r.headers.get('content-range')||'';const n=parseInt(cr.split('/')[1],10);return isNaN(n)?null:n+1}
+/* ---------- accounts (web build only): Supabase Auth with Google, cloud save ---------- */
+const AUTH_ON=PLATFORM==='web'&&online();
+var ACC=AUTH_ON?store.get('auth',null):null,SYNC={t:0,busy:false,last:0,err:'',dirty:false},authNote='';
+function claims(t){try{return JSON.parse(decodeURIComponent(escape(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')))))}catch(e){return{}}}
+function authH(extra){return Object.assign({apikey:LB.key,Authorization:'Bearer '+ACC.at},extra||{})}
+function setAuth(j){const c=claims(j.access_token),u=j.user||{};ACC={at:j.access_token,rt:j.refresh_token,exp:Date.now()+((+j.expires_in||3600)-60)*1000,uid:u.id||c.sub,email:u.email||c.email||(ACC&&ACC.email)||''};store.set('auth',ACC)}
+function dropAuth(){ACC=null;store.set('auth',null);try{hdr()}catch(e){}}
+async function authOK(){if(!ACC)return false;if(Date.now()<ACC.exp)return true;
+  try{const r=await timed(fetch(`${LB.url}/auth/v1/token?grant_type=refresh_token`,{method:'POST',headers:{apikey:LB.key,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:ACC.rt})}));
+    if(r.status===400||r.status===401||r.status===403){dropAuth();authNote='You were signed out. Sign in again to keep syncing.';return false}
+    if(!r.ok)return false;setAuth(await r.json());return true}catch(e){return false}}
+function authReturn(){try{const u=new URL(PUBLIC_URL);if(u.origin===location.origin)return PUBLIC_URL}catch(e){}return location.href.split('#')[0].split('?')[0]}
+function signInGoogle(){location.href=`${LB.url}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(authReturn())}`}
+async function rpcAuth(fn,body){if(!await authOK())throw new Error('signed out');const r=await timed(fetch(`${LB.url}/rest/v1/rpc/${fn}`,{method:'POST',headers:authH({'Content-Type':'application/json'}),body:JSON.stringify(body||{})}));if(!r.ok)throw new Error(r.status);return r.status===204?null:r.json().catch(()=>null)}
+const MAXK=['total','runs','bestRun','bestGrazes','darkBest','bestStreak','lv2'];
+function mergeMeta(a,b){
+  const m=JSON.parse(JSON.stringify(a));if(!b||typeof b!=='object')return m;
+  for(const k of MAXK)m[k]=Math.max(+a[k]||0,+b[k]||0);
+  for(const k of['bests','dailyBest','levels']){m[k]=Object.assign({},a[k]);for(const i in b[k]||{})m[k][i]=Math.max(+m[k][i]||0,+b[k][i]||0)}
+  m.twp=Object.assign({},b.twp||{},a.twp||{});
+  if((b.lastDay||'')>(a.lastDay||'')){m.lastDay=b.lastDay;m.streak=+b.streak||0}else if(b.lastDay===a.lastDay)m.streak=Math.max(+a.streak||0,+b.streak||0);
+  if(b.name&&nameOk(b.name)&&(+b.nameAt||0)>=(+a.nameAt||0)){m.name=b.name;m.nameAt=+b.nameAt||0}
+  if(!a.ch&&b.ch>0)m.ch=b.ch;
+  if(!m.lastTw&&b.lastTw)m.lastTw=b.lastTw;
+  if(b.plays&&a.plays&&b.plays.day===a.plays.day)m.plays={day:a.plays.day,left:Math.min(+a.plays.left,+b.plays.left)};
+  else if(b.plays&&(!a.plays||b.plays.day>a.plays.day))m.plays=b.plays;
+  return m}
+function cloudData(){const d=Object.assign({},meta);delete d.pid;return d}
+async function syncNow(){
+  if(!ACC||SYNC.busy)return;SYNC.busy=true;
+  try{
+    if(!await authOK())throw new Error('signed out');
+    const r=await timed(fetch(`${LB.url}/rest/v1/saves?select=data&user_id=eq.${ACC.uid}`,{headers:authH()}));if(!r.ok)throw new Error(r.status);
+    const rows=await r.json(),m=mergeMeta(meta,rows[0]&&rows[0].data);
+    for(const k in m)if(k!=='pid')meta[k]=m[k];
+    if(!CHARS[meta.ch]||!CHARS[meta.ch].ok(meta))meta.ch=0;
+    store.set('meta2',meta);SYNC.dirty=false;
+    const w=await timed(fetch(`${LB.url}/rest/v1/saves`,{method:'POST',headers:authH({'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'}),body:JSON.stringify({user_id:ACC.uid,data:cloudData(),updated_at:new Date().toISOString()})}));
+    if(!w.ok)throw new Error(w.status);
+    SYNC.last=Date.now();SYNC.err='';
+  }catch(e){SYNC.err=String(e&&e.message||e);SYNC.dirty=true}
+  finally{SYNC.busy=false;try{hdr();if($('syncSt'))$('syncSt').textContent=syncText()}catch(e){}}
+}
+function syncSoon(){if(!ACC)return;SYNC.dirty=true;clearTimeout(SYNC.t);SYNC.t=setTimeout(syncNow,4000)}
+function syncText(){if(SYNC.busy)return'Syncing…';if(SYNC.err&&SYNC.err!=='signed out')return'Couldn\u2019t sync just now. It will retry after your next run.';if(!SYNC.last)return'Not synced yet';const s=Math.round((Date.now()-SYNC.last)/1000);return'Progress synced '+(s<60?'just now':s<3600?Math.round(s/60)+' min ago':'earlier')}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&ACC&&SYNC.dirty&&Date.now()<ACC.exp){try{fetch(`${LB.url}/rest/v1/saves`,{method:'POST',keepalive:true,headers:authH({'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'}),body:JSON.stringify({user_id:ACC.uid,data:cloudData(),updated_at:new Date().toISOString()})});SYNC.dirty=false}catch(e){}}});
+/* coming back from Google: Supabase puts the session in the URL fragment */
+if(AUTH_ON&&/(access_token|error_description)=/.test(location.hash)){
+  const q=new URLSearchParams(location.hash.slice(1));
+  if(q.get('access_token')&&q.get('refresh_token')){setAuth({access_token:q.get('access_token'),refresh_token:q.get('refresh_token'),expires_in:q.get('expires_in')});authNote='new'}
+  else authNote='Sign-in didn\u2019t finish: '+(q.get('error_description')||'unknown error').replace(/\+/g,' ');
+  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+}
+async function afterSignIn(){
+  try{await rpcAuth('claim_scores',{p_old:meta.pid})}catch(e){}
+  await syncNow();
+  if(meta.name)try{await rpcAuth('set_my_name',{p_name:meta.name})}catch(e){}
+}
+const GLOGO='<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.2 0-11.5-4.1-13.4-9.8l-7.8 6.1C6.6 42.6 14.6 48 24 48z"/></svg>';
+function showAccount(back){
+  back=typeof back==='function'?back:showMenu;
+  if(!ACC){
+    show(`<div class="card"><h2>Save your progress</h2><p>Sign in to keep your characters, stars, streak and best scores on every device, and to keep your name on the global leaderboard.</p>
+    <button class="gbtn" id="bG">${GLOGO}Continue with Google</button>
+    <p class="sub">Optional. We store your email address and your game progress, nothing else. <button class="lnk" id="bPriv" type="button">Privacy</button></p>
+    <div class="note" id="aNote">${authNote&&authNote!=='new'?esc(authNote):''}</div>
+    <div class="row"><button class="out" id="bBack">Back</button></div></div>`,'account');
+    $('bG').onclick=()=>{$('bG').disabled=true;$('aNote').textContent='Opening Google…';signInGoogle()};
+  }else{
+    show(`<div class="card"><h2>Your account</h2><p class="sub">Signed in as <b>${esc(ACC.email||'your Google account')}</b></p>
+    <div class="sub" style="margin-top:10px">Leaderboard name</div>
+    <form class="namebox" id="nf"><input id="nm" maxlength="16" value="${esc(meta.name)}" placeholder="Your name" autocomplete="nickname" aria-label="Leaderboard name"><button class="sec" type="submit">Save</button></form>
+    <div class="note" id="nmNote"></div>
+    <div class="sub" id="syncSt">${syncText()}</div>
+    <div class="row"><button class="sec" id="bSync">Sync now</button><button class="out" id="bOut">Sign out</button></div>
+    <div class="row"><button class="lnk danger" id="bDel" type="button">Delete account</button> · <button class="lnk" id="bPriv" type="button">Privacy</button></div>
+    <div class="row"><button class="pri" id="bBack">Back</button></div></div>`,'account');
+    $('nf').onsubmit=e=>{e.preventDefault();const v=$('nm').value.trim();if(!nameOk(v)){$('nmNote').textContent='2 to 16 letters, numbers, spaces, _ . or -';return}
+      meta.name=v;meta.nameAt=Date.now();save();hdr();$('nmNote').textContent='Saving…';rpcAuth('set_my_name',{p_name:v}).then(()=>{$('nmNote').textContent='Saved. Your leaderboard entries use the new name.'},()=>{$('nmNote').textContent='Saved here. It will show on the board after your next run.'})};
+    $('bSync').onclick=()=>{$('syncSt').textContent='Syncing…';syncNow()};
+    $('bOut').onclick=async()=>{$('bOut').disabled=true;if(SYNC.dirty)await syncNow();const a=ACC;dropAuth();if(a)fetch(`${LB.url}/auth/v1/logout`,{method:'POST',headers:{apikey:LB.key,Authorization:'Bearer '+a.at}}).catch(()=>{});authNote='';showAccount(back)};
+    let armed=false;$('bDel').onclick=async()=>{
+      if(!armed){armed=true;$('bDel').textContent='Tap again to delete your account, cloud save and leaderboard entries for good';return}
+      $('bDel').disabled=true;$('nmNote').textContent='Deleting…';
+      try{await rpcAuth('delete_my_account');dropAuth();authNote='Your account was deleted. Progress on this device is still here.';showAccount(back)}catch(e){$('nmNote').textContent='Couldn\u2019t delete right now. Try again in a moment.';$('bDel').disabled=false}};
+  }
+  $('bPriv').onclick=()=>showPrivacy(()=>showAccount(back));$('bBack').onclick=back;
+}
 const BAD=['fuck','shit','cunt','nigg','fag','bitch','rape','nazi','hitler','whore','slut','porn','dick','cock','pussy'];
 function nameOk(s){if(!/^[A-Za-z0-9 _.-]{2,16}$/.test(s))return false;const z=s.toLowerCase().replace(/[^a-z]/g,'');return !BAD.some(b=>z.includes(b))}
 
@@ -595,6 +689,7 @@ addEventListener('keydown',e=>{
   if(paused&&mode==='play')resume();
 });
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
+$('acct').onclick=()=>{if(mode==='play')return;showAccount(view==='over'?showOver:showMenu)};
 $('mute').onclick=()=>{audio();muted=!muted;store.set('muted',muted);setMute();if(adOn)adConfig({sound:muted?'off':'on'})};
 function pause(){if(mode==='play'&&game&&!game.dead&&!paused){paused=true;gp(false);ov.hidden=false;view='pause';ov.innerHTML=`<div class="card"><h2>Paused</h2><p class="sub">${game.echoes} echoes are waiting for you.</p><div class="row"><button class="pri" id="bRes">Resume</button><button class="out" id="bMenu">Quit to menu</button></div></div>`;$('bRes').onclick=resume;$('bMenu').onclick=showMenu}}
 function resume(){paused=false;ov.hidden=true;gp(true)}
@@ -722,7 +817,7 @@ function end(reason){
 }
 
 /* ---------- overlays ---------- */
-function hdr(){$('hStars').textContent=starsOf(meta);$('hStreak').textContent=meta.streak;const on=playsOn();$('hPlays').hidden=!on;if(on)$('hPlaysN').textContent=plays().left}
+function hdr(){const ab=$('acct');if(ab){ab.hidden=!AUTH_ON;ab.textContent=ACC?(meta.name||'Account'):'Sign in';ab.title=ACC?'Account: '+(ACC.email||''):'Sign in to save your progress'}$('hStars').textContent=starsOf(meta);$('hStreak').textContent=meta.streak;const on=playsOn();$('hPlays').hidden=!on;if(on)$('hPlaysN').textContent=plays().left}
 function show(html,v){view=v;ov.hidden=false;ov.innerHTML=html;ov.scrollTop=0}
 function showMenu(){
   mode='menu';paused=false;game=null;cv.classList.remove('hide');
@@ -737,17 +832,19 @@ function showMenu(){
    <button class="sec mode" id="mLv">Levels<small>${starsOf(meta)} / ${LEVELS.length*3} stars</small></button>
   </div>
   <button class="sec mode wide twm" id="mTw">Twists<small>${Object.keys(TWISTS).length} strange new ways to play</small></button>
+  ${AUTH_ON&&!ACC?'<div class="sub"><button class="lnk" id="mAcc" type="button">Sign in</button> to save your progress on every device</div>':''}
   <div class="row"><button class="out" id="mFg">Field guide</button><button class="out" id="mCh"><img src="${iconOf(meta.ch)}" alt="" width="30" height="30" style="vertical-align:middle;margin:-6px 6px -6px -8px">Characters ${unlocked(meta).filter(Boolean).length}/${CHARS.length}</button>${online()||PLATFORM==='web'?'<button class="out" id="mLb">Leaderboard</button>':''}</div>
   <div class="hint">Mouse, drag or WASD to move · Space to retry · Esc to pause · <button class="lnk" id="mPriv">Privacy &amp; terms</button></div></div>`,'menu');
   $('mPriv').onclick=()=>showPrivacy(showMenu);$('mDaily').onclick=()=>newGame({m:'daily'});$('mEnd').onclick=()=>newGame({m:'endless'});$('mBlitz').onclick=()=>newGame({m:'blitz'});$('mDark').onclick=()=>newGame({m:'dark'});
-  $('mLv').onclick=showLevels;$('mTw').onclick=showTwists;$('mCh').onclick=showChars;$('mFg').onclick=showGuide;if($('mLb'))$('mLb').onclick=()=>showBoard('daily');
+  $('mLv').onclick=showLevels;$('mTw').onclick=showTwists;if($('mAcc'))$('mAcc').onclick=()=>showAccount(showMenu);$('mCh').onclick=showChars;$('mFg').onclick=showGuide;if($('mLb'))$('mLb').onclick=()=>showBoard('daily');
 }
 function showPrivacy(back){
   const ads=PLATFORM==='crazygames'?'Ads are served by CrazyGames through its SDK, under the <b>CrazyGames privacy policy</b>.':PLATFORM==='poki'?'Ads are served by Poki through its SDK, under <b>Poki\u2019s privacy policy</b>.':'Ads are served by Google AdSense. Google and its partners use cookies to serve and measure ads, which can be based on your visits to this and other sites. You can turn off personalized ads in Google\u2019s ad settings.';
   const save=PLATFORM==='crazygames'?'Your progress (unlocks, stars, best scores, streak and settings) is saved with the CrazyGames data system, on this device or in your CrazyGames account if you sign in.':'Your progress (unlocks, stars, best scores, streak and settings) is saved in this browser only.';
   const lb=online()?'<p><b>Leaderboard.</b> If you choose a leaderboard name, the game sends that name, your score, your chosen character and a random player ID to our leaderboard database (hosted by Supabase). Your name and score are shown publicly; the random ID only keeps your best score and is never shown. Don\u2019t use your real name if you\u2019d rather not. To remove an entry, contact us at github.com/akshajnad/echoes.</p>':'';
+  const ac=AUTH_ON?'<p><b>Accounts.</b> Signing in is optional. If you sign in with Google, Google shares your email address and account ID with our database host Supabase, and your game progress is stored with your account so it syncs across devices. You can delete your account, cloud save and leaderboard entries at any time from the account screen.</p>':'';
   show(`<div class="card" style="text-align:left"><h2 style="text-align:center">Privacy &amp; terms</h2>
-  <p><b>Your data.</b> ${save}</p>${lb}<p><b>Ads.</b> ${ads}</p>
+  <p><b>Your data.</b> ${save}</p>${ac}${lb}<p><b>Ads.</b> ${ads}</p>
   <p><b>Terms.</b> Echoes is free to play for personal, non-commercial use. Don\u2019t cheat the leaderboard or use offensive names; we may remove such entries. The game is provided as is, without warranties.</p>
   <p class="sub">Echoes by Akshaj Nadimpalli · last updated December 2026</p>
   <div class="row"><button class="pri" id="bPB">Back</button></div></div>`,'privacy');
@@ -838,7 +935,9 @@ function showOver(){
   show(`<div class="card"><h2>${REASON[g.reason](g)}</h2>${body}<div>${badges}</div>${lbBlock}${goal}
   <div class="row" style="margin-top:16px"><button class="pri" id="bAgain">${primary}</button>${isLv&&g.won?'<button class="out" id="bRetry">Retry</button>':''}<button class="sec" id="bShare">Share</button><button class="out" id="bMenu">${isLv?'Levels':'Menu'}</button></div>
   <button class="out" id="bRw" hidden style="margin-top:4px">\u{1F3AC} Watch an ad to double this run\u2019s ${g.echoes} echoes toward unlocks</button>
+  ${AUTH_ON&&!ACC&&meta.runs>=3?'<div class="sub" style="margin-top:6px"><button class="lnk" id="bAcc" type="button">Sign in</button> to keep this progress on every device</div>':''}
   <div class="note" id="cp"></div></div>`,'over');
+  if($('bAcc'))$('bAcc').onclick=()=>showAccount(showOver);
   $('bAgain').onclick=()=>!adBusy&&maybeAd(()=>{if(primary==='Next level')newGame({m:'level',l:g.cfg.l+1});else newGame(g.cfg)});
   if($('bRetry'))$('bRetry').onclick=()=>maybeAd(()=>newGame(g.cfg));
   $('bMenu').onclick=()=>maybeAd(isLv?showLevels:showMenu);
@@ -847,7 +946,7 @@ function showOver(){
     const post=()=>{const board=MODES[g.cfg.m].board();lbSubmit(board,g.score).then(()=>lbRank(board,g.score)).then(r=>{if($('rk'))$('rk').textContent=r?`#${r.toLocaleString()} ${g.cfg.m==='daily'?'worldwide today':'worldwide'}`:'Posted to the global board'}).catch(()=>{if($('rk'))$('rk').textContent='Couldn\u2019t reach the global board'})};
     if($('bPriv'))$('bPriv').onclick=()=>showPrivacy(showOver);
     if(meta.name)post();
-    else $('nf').onsubmit=e=>{e.preventDefault();const v=$('nm').value.trim();if(!nameOk(v)){$('nmNote').textContent='2 to 16 letters, numbers, spaces, _ . or -';return}meta.name=v;save();$('nwrap').outerHTML='<div class="rank" id="rk">Posting…</div>';post()};
+    else $('nf').onsubmit=e=>{e.preventDefault();const v=$('nm').value.trim();if(!nameOk(v)){$('nmNote').textContent='2 to 16 letters, numbers, spaces, _ . or -';return}meta.name=v;meta.nameAt=Date.now();save();$('nwrap').outerHTML='<div class="rank" id="rk">Posting…</div>';post()};
   }
   if(rewardOK()&&g.echoes>=3&&!g.rewarded&&sessionRuns-lastOffer>=3){
     lastOffer=sessionRuns;const b=$('bRw');b.hidden=false;
@@ -1046,7 +1145,9 @@ function frame(now){
   draw(paused?0:dt);
   requestAnimationFrame(frame);
 }
-resize();setMute();hdr();showMenu();portalInit();requestAnimationFrame(frame);
+resize();setMute();
+if(ACC){(authNote==='new'?afterSignIn():syncNow()).then(()=>{try{hdr();if(mode==='menu'&&view==='menu')showMenu()}catch(e){}if(authNote==='new'){authNote='';if(mode==='menu')showAccount(showMenu)}})}
+else if(authNote&&AUTH_ON){setTimeout(()=>{if(mode==='menu')showAccount(showMenu)},300)}hdr();showMenu();portalInit();requestAnimationFrame(frame);
 }
 </script>
 </body></html>
