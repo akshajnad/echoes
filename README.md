@@ -38,9 +38,22 @@ Scores are submitted by the browser, so a determined cheater can post a fake sco
 - The daily play limit exists only on the own site: both portals require rewarded ads to be optional and the game to stay fully playable with an ad blocker.
 - Poki blocks outside requests, so its build has no global leaderboard.
 
-## Daily play limit (own site, off)
+## Daily play limit (own site)
 
-Off by default (`PLAYS.on=false`): gating play behind rewarded ads risks AdSense policy. When on: 15 free plays a day, +5 per rewarded ad, refilled at local midnight, active only once AdSense ads are actually serving.
+`PLAYS.on` in `index.html`. When on: 15 free plays a day, refilled at local midnight. Out of plays, the player chooses: an optional rewarded ad for +5 (if no ad fills, they get the 5 anyway), Echoes Pro, or waiting for midnight. Only active once AdSense ads are actually serving, so ad blockers and portals never hit it; Pro accounts never do.
+
+## Echoes Pro (Stripe, own site)
+
+A one-time purchase that gives a signed-in account unlimited plays and no ads (the ad script is not even loaded). Off until `PRO.link` is set in `index.html`. GitHub Pages is static, so payment goes through a Stripe Payment Link and a Supabase Edge Function records it:
+
+1. Supabase SQL Editor → paste `supabase_pro.sql` → Run.
+2. Stripe Dashboard → Product catalog → add product "Echoes Pro", one-time price (e.g. $2.99). Then Payment Links → create one for it. Under "After payment" choose "Don't show confirmation page" and redirect to `https://akshajnad.github.io/echoes/?pro=1`.
+3. Deploy the webhook: `supabase functions deploy stripe-webhook --no-verify-jwt` (code in `supabase/functions/stripe-webhook/`).
+4. Stripe → Developers → Webhooks → add endpoint `https://<project>.supabase.co/functions/v1/stripe-webhook` with events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`. Copy its signing secret.
+5. `supabase secrets set STRIPE_SECRET_KEY=sk_live_… STRIPE_WEBHOOK_SECRET=whsec_… STRIPE_PAYMENT_LINK=plink_…` (the last one is optional; it makes only that link grant Pro).
+6. In `index.html`, set `const PRO={link:'https://buy.stripe.com/…',price:'$2.99'};`.
+
+How it works: the game opens the Payment Link with `client_reference_id` set to the player's Supabase account id. The webhook checks Stripe's signature and writes a row to `public.pro`; a full refund deletes it. The game reads its own row (RLS: read own, no client writes) after sign-in and when coming back with `?pro=1`. Buying needs a Google sign-in so Pro follows the account across devices. Test it first with Stripe test-mode keys and a test Payment Link.
 
 ## AdSense content rules
 
