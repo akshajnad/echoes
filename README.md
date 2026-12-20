@@ -38,6 +38,10 @@ Scores are submitted by the browser, so a determined cheater can post a fake sco
 - The daily play limit exists only on the own site: both portals require rewarded ads to be optional and the game to stay fully playable with an ad blocker.
 - Poki blocks outside requests, so its build has no global leaderboard.
 
-## Daily play limit (own site)
+## Daily play limit (own site, off)
 
-15 free plays a day, +5 per rewarded ad, refilled at local midnight. It switches on only once AdSense ads are actually serving; if an ad can't load, players get the plays anyway.
+Off by default (`PLAYS.on=false`): gating play behind rewarded ads risks AdSense policy. When on: 15 free plays a day, +5 per rewarded ad, refilled at local midnight, active only once AdSense ads are actually serving.
+
+## AdSense content rules
+
+AdSense rejects ads on screens without publisher content, and a canvas game alone counts as one. So the own-site `index.html` keeps a written guide (how to play, modes, twists, levels, characters, tips, FAQ, about) in plain HTML below the game, between `<!--site-content-->` markers. `tools/build.py` strips that block for portal builds. Keep it up to date when modes, levels or characters change. The between-run ad never plays on the way back to a menu.

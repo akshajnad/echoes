@@ -33,8 +33,16 @@ def set_const(s, pattern, value):
     assert n == 1, pattern
     return new
 
+SITE_CONTENT = re.compile(r'<!--site-content-->.*?<!--/site-content-->\n?', re.S)
+
+def game_only(s):
+    """Drop the own-site article under the game: portals and the artifact show the game alone."""
+    s, n = SITE_CONTENT.subn('', s)
+    assert n == 1, 'site-content block'
+    return sub(s, '</style></head>', 'html,body{overflow:hidden}\n</style></head>')
+
 def portal(platform):
-    s = SRC
+    s = game_only(SRC)
     s = set_const(s, r"const PLATFORM='[a-z]+';", "const PLATFORM='%s';" % platform)
     s = set_const(s, r"const ADS=\{client:'[^']*',", "const ADS={client:'',")
     s = set_const(s, r"const PUBLIC_URL='[^']*';", "const PUBLIC_URL='';")       # no outgoing links on portals
@@ -52,7 +60,7 @@ def portal(platform):
     return s
 
 def artifact():
-    s = SRC
+    s = game_only(SRC)
     s = set_const(s, r"const LB=\{url:'[^']*',key:'[^']*'\};", "const LB={url:'',key:''};")   # page CSP blocks outside calls
     s = set_const(s, r"const ADS=\{client:'[^']*',", "const ADS={client:'',")
     s = sub(s, '<button id="mute" aria-label="Toggle sound">Sound on</button>',

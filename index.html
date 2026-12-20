@@ -12,8 +12,10 @@
 :root{--sea:#0e4a4f;--deep:#082f30;--coral:#ff5a4e;--sun:#ffd23f;--foam:#e8fbf7;color-scheme:dark}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
-body{margin:0;height:100dvh;background:var(--sea);color:var(--foam);font:600 16px/1.5 Nunito,system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column;align-items:center;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+html{scroll-behavior:auto}
+body{margin:0;background:var(--sea);color:var(--foam);font:600 16px/1.5 Nunito,system-ui,sans-serif;overflow-x:hidden;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+#app{position:relative;width:100%;height:100vh;height:100dvh;display:flex;flex-direction:column;align-items:center;overflow:hidden}
+html.playing,html.playing body{overflow:hidden}
 button{font:800 16px Nunito,system-ui,sans-serif;min-height:46px;padding:0 20px;border-radius:999px;border:0;cursor:pointer;transition:transform .08s;color:inherit}
 button:active{transform:translateY(3px)}
 button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
@@ -32,6 +34,7 @@ header{width:100%;max-width:820px;display:flex;align-items:center;gap:12px;paddi
 .danger{color:#ff9a8f}
 @media(max-width:460px){.tag{display:none}}
 </style>
+<div id="app">
 <header>
   <span class="logo">Echoes</span><span class="tag">dodge your past</span>
   <div class="stats"><span id="hPlays" hidden>Plays <b id="hPlaysN">0</b></span><span>Stars <b id="hStars">0</b></span><span>Streak <b id="hStreak">0</b></span><button id="acct" hidden>Sign in</button><button id="mute" aria-label="Toggle sound">Sound on</button></div>
@@ -41,7 +44,7 @@ header{width:100%;max-width:820px;display:flex;align-items:center;gap:12px;paddi
 #box{position:relative;border-radius:24px;overflow:hidden;box-shadow:0 0 0 5px var(--deep),0 24px 60px #0007;background:#0a3b3d}
 canvas{display:block;width:100%;height:100%;touch-action:none}
 canvas.hide{cursor:none}
-#ov{position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:72px 16px 16px;background:#062627e8;overflow:auto}
+#ov{position:absolute;inset:0;z-index:5;display:grid;place-items:center;padding:72px 16px 16px;background:#062627e8;overflow:auto}
 #ov[hidden]{display:none}
 .card{text-align:center;max-width:500px;width:100%;padding:8px 0 20px}
 .card h1{font:clamp(54px,13vw,84px)/1 'Lilita One',system-ui,sans-serif;color:var(--sun);margin:0 0 6px;text-shadow:0 5px 0 #0006}
@@ -106,13 +109,120 @@ canvas.hide{cursor:none}
 </style>
 <main id="stage"><div id="box"><canvas id="c"></canvas></div></main>
 <div id="ov"></div>
+</div>
+<!--site-content-->
+<style>
+.site{width:100%;max-width:820px;margin:0 auto;padding:28px 18px 40px;user-select:text;-webkit-user-select:text;line-height:1.65}
+.site h1{font:clamp(34px,7vw,52px)/1.1 'Lilita One',system-ui,sans-serif;color:var(--sun);margin:0 0 10px}
+.site h2{font:28px/1.2 'Lilita One',system-ui,sans-serif;color:var(--sun);margin:34px 0 8px}
+.site h3{font:20px/1.25 'Lilita One',system-ui,sans-serif;margin:18px 0 4px}
+.site p,.site li{font-size:16.5px}
+.site ul{padding-left:22px;margin:6px 0}
+.site li{margin:3px 0}
+.site a{color:var(--sun)}
+.site .lead{font-size:19px}
+.site dl{margin:0}.site dt{font-weight:800;margin-top:14px}.site dd{margin:2px 0 0}
+.cols{columns:2 240px;column-gap:28px}.cols li{break-inside:avoid}
+.site footer{margin-top:40px;padding-top:16px;border-top:1px solid #ffffff26;font-size:14px;opacity:.8}
+.totop{display:inline-block;margin-top:10px}
+</style>
+<article class="site" id="about">
+<h1>Echoes: a browser game where you dodge your own past</h1>
+<p class="lead">Echoes is a free arcade game you play with one input: a mouse, a finger, or the arrow keys. Grab the glowing orbs. Every orb you collect spawns a ghost, an echo, that replays the exact path you just swam, back and forth, forever. The more you score, the more of your own history fills the reef, and the moment you touch your past, the run is over.</p>
+<p>There's nothing to install and no account needed. It runs in any modern browser on a phone, tablet or computer. Scroll up to play, or read on to learn the modes, the twists and a few tricks for longer runs.</p>
+
+<h2>How to play</h2>
+<ul>
+<li><b>Move:</b> point with your mouse, drag anywhere on a touchscreen, or use WASD or the arrow keys.</li>
+<li><b>Collect orbs:</b> each orb adds to your score and leaves behind an echo of the path you took to reach it.</li>
+<li><b>Avoid every echo:</b> ghosts walk their path to the end and then turn around. Touching one ends the run.</li>
+<li><b>Build a combo:</b> grab orbs quickly, one after another, to raise your multiplier.</li>
+<li><b>Close calls:</b> skimming right past a ghost without touching it earns bonus points.</li>
+<li><b>Keys:</b> Space or Enter to retry, Esc to pause, M to mute.</li>
+</ul>
+
+<h2>Game modes</h2>
+<dl>
+<dt>Daily challenge</dt><dd>The same orb layout and the same twist of the day for every player. You get a fresh board each day, a shareable result, and a daily streak to keep alive.</dd>
+<dt>Endless</dt><dd>The classic run. No timer, no walls, just you and an ever-growing crowd of your own ghosts. How many echoes can you survive?</dd>
+<dt>Blitz</dt><dd>You start with 45 seconds and earn 1.5 more for every orb. It rewards fast, direct routes over careful ones.</dd>
+<dt>Levels</dt><dd>A 24-level campaign. Each level is built around one idea and has a target number of orbs and a par time, worth one to three stars.</dd>
+<dt>Twists</dt><dd>Twelve modes that each change one rule of the game. They're listed below.</dd>
+</dl>
+
+<h2>The twists</h2>
+<ul class="cols">
+<li><b>Spin:</b> the board turns or flips every 3 orbs, and your controls turn with it.</li>
+<li><b>Hunted:</b> the Lurker chases you. Lure it into your ghosts to stun it.</li>
+<li><b>Mirror:</b> every echo comes with a mirrored twin.</li>
+<li><b>Conga:</b> your echoes follow right behind you, so you can never stop moving.</li>
+<li><b>Squeeze:</b> the walls close in, and every orb pushes them back.</li>
+<li><b>Warp:</b> the edges wrap around and portals link the board.</li>
+<li><b>Ice:</b> everything slides, so start your turns early.</li>
+<li><b>Comet:</b> you can't stop. You can only steer.</li>
+<li><b>Catch:</b> the orbs swim away from you.</li>
+<li><b>Barrage:</b> puffers fire spikes. Hide behind your own ghosts.</li>
+<li><b>Lights Out:</b> pitch black. You only see the ghosts' eyes.</li>
+<li><b>Roulette:</b> a new twist every 5 orbs.</li>
+</ul>
+
+<h2>The level campaign</h2>
+<p>The campaign introduces one mechanic at a time, then mixes them together. It opens gently with <i>First echo</i> and <i>Company</i>, then brings in reefs that make your paths longer, patrolling urchins, bumpers that bounce you away, orbs on a short fuse, currents that carry you, the sweeping beams of the lighthouse eel, total darkness, portals, timed vents, moving crusher reefs and tide gates. The second half folds in the twists: a hall of mirrors, the Lurker, a spinning board, black ice, wraparound edges, the squeeze, a conga line, runaway orbs, comet steering and a puffer siege. <i>Final echo</i> throws almost everything at you at once.</p>
+
+<h2>Power-ups and hazards</h2>
+<h3>Power-ups</h3>
+<p>Halo lets you survive one hit. Phase lets you pass through anything. Feast lets you eat ghosts. Pulse blasts the ghosts near you, and Vanish erases the two closest. Freeze stops every ghost, Shrink makes them smaller, Magnet pulls orbs to you, Haste speeds you up and Double doubles your points.</p>
+<h3>Hazards</h3>
+<p>A reef can rise out of nowhere, kelp beds slow you down and an ink cloud puts the lights out. A shark hunts you, whirlpools pull you in and currents push you sideways. Urchins roll across marked lanes, a ghost surge makes every echo move twice as fast, and jellyfish drift across the board with their stingers out.</p>
+
+<h2>Characters</h2>
+<p>You start as Blob. Ten more characters unlock as you play every part of the game:</p>
+<ul class="cols">
+<li><b>Frog:</b> collect 50 echoes in total.</li>
+<li><b>Kitty:</b> reach 15 echoes in one run.</li>
+<li><b>Bot:</b> make 10 close calls in one run.</li>
+<li><b>Squid:</b> keep a 3-day daily streak.</li>
+<li><b>Penguin:</b> clear 6 levels.</li>
+<li><b>Alien:</b> score 5,000 in Blitz.</li>
+<li><b>Pumpkin:</b> reach 10 echoes in Lights Out.</li>
+<li><b>Puffer:</b> play every twist.</li>
+<li><b>Lurker:</b> clear every level.</li>
+<li><b>Ghost King:</b> earn 30 stars.</li>
+</ul>
+
+<h2>Tips for longer runs</h2>
+<ul>
+<li><b>Keep your paths short.</b> An echo replays only the path since your last orb, so a straight dash makes a ghost that guards a small strip, while a long detour makes one that sweeps half the board.</li>
+<li><b>Think one orb ahead.</b> The path you take now becomes a wall later. Leave yourself a way back to the open water.</li>
+<li><b>Use the edges early, the middle late.</b> Ghosts made along the walls stay out of the way. Save the open centre for when the board gets crowded.</li>
+<li><b>Watch where ghosts turn around.</b> Every echo reverses at the ends of its path. Cross a path just after a ghost has turned away from you.</li>
+<li><b>Chase close calls only when it's safe.</b> Grazes pay well, but a combo you keep is worth more than a bonus you die for.</li>
+<li><b>In Blitz, speed beats caution.</b> Each orb buys 1.5 seconds, so a quick, slightly risky route usually wins.</li>
+</ul>
+
+<h2>Frequently asked questions</h2>
+<dl>
+<dt>Is Echoes free?</dt><dd>Yes. Every mode, level and character is free. The game is supported by occasional ads between runs, never during play.</dd>
+<dt>Does it work on phones?</dt><dd>Yes. Drag anywhere on the screen to steer. It works in portrait or landscape.</dd>
+<dt>Is my progress saved?</dt><dd>Your unlocks, stars, best scores and streak are saved in your browser. You can optionally sign in with Google to sync your progress across devices.</dd>
+<dt>How does the leaderboard work?</dt><dd>Pick a name after a ranked run to post your score. Each mode has its own board, and the daily challenge has a fresh board every day. Only your best score on each board is kept.</dd>
+<dt>Are the ads required?</dt><dd>No. Ads appear at most once every few runs, only on the game-over screen, and never in your first runs of a visit. An optional "watch an ad" button doubles a run's echoes toward unlocking characters. It never changes leaderboard scores.</dd>
+</dl>
+
+<h2>About</h2>
+<p>Echoes is an independent game designed and built by Akshaj Nadimpalli. The art is drawn in code and the game is a single web page with no downloads. Found a bug or have an idea? <a href="https://github.com/akshajnad/echoes/issues">Open an issue on GitHub</a>.</p>
+<a class="totop" href="#">Back to the game</a>
+
+<footer><a href="/">Echoes home</a> · <a href="privacy.html">Privacy policy</a> · <a href="https://github.com/akshajnad/echoes/issues">Contact</a> · © 2026 Akshaj Nadimpalli</footer>
+</article>
+<!--/site-content-->
 <script>
 {
 /* ---------- config ---------- */
 const LB={url:'https://omfufpwhyhzjykbbanzc.supabase.co',key:'sb_publishable_0ckP6D4s8Yn2N3I4hYNMEw_fsAKPX6T'};           /* Supabase project URL + publishable (anon) key — both are public by design */
 /* Ads: paste your AdSense publisher id (looks like ca-pub-1234567890123456). Empty = no ads. */
 const PLATFORM='web';                                  /* 'web' (own site, AdSense) | 'crazygames' | 'poki' — set by tools/build.py */
-const PLAYS={free:15,perAd:5};                         /* own site only: free plays per day, plays per rewarded ad */
+const PLAYS={on:false,free:15,perAd:5};                         /* own site only: free plays per day, plays per rewarded ad */
 const ADS={client:'ca-pub-7512885816076767',firstAfter:2,every:3,gap:120};   /* no ads in a session's first 2 runs, then at most every 3rd run and 120 s apart */
 const PUBLIC_URL='https://akshajnad.github.io/echoes/';
 const W=1000,PR=22,GR=19,OR=24,SR=21,SPEED=600,GRACE=0.8,FAST=1.8,STEP=1/60,TAU=Math.PI*2;
@@ -634,7 +744,7 @@ function updateTwists(g){
 /* ---------- state ---------- */
 let mode='menu',game=null,paused=false,fxT=0,shake=0,lastCfg={m:'daily'},view='menu';
 const parts=[],floats=[];
-const playsOn=()=>PLATFORM==='web'&&adOn&&adReady;
+const playsOn=()=>PLAYS.on&&PLATFORM==='web'&&adOn&&adReady;
 function plays(){const k=keyOf(new Date());if(!meta.plays||meta.plays.day!==k)meta.plays={day:k,left:PLAYS.free};return meta.plays}
 function showOutOfPlays(cfg){
   mode='menu';game=null;cv.classList.remove('hide');gp(false);
@@ -946,7 +1056,7 @@ function showOver(){
   if($('bAcc'))$('bAcc').onclick=()=>showAccount(showOver);
   $('bAgain').onclick=()=>!adBusy&&maybeAd(()=>{if(primary==='Next level')newGame({m:'level',l:g.cfg.l+1});else newGame(g.cfg)});
   if($('bRetry'))$('bRetry').onclick=()=>maybeAd(()=>newGame(g.cfg));
-  $('bMenu').onclick=()=>maybeAd(isLv?showLevels:showMenu);
+  $('bMenu').onclick=PLATFORM==='web'?(isLv?showLevels:showMenu):()=>maybeAd(isLv?showLevels:showMenu);   /* own site: no ad on the way back to a menu */
   $('bShare').onclick=()=>{const t=shareText(g);const ok=()=>{$('cp').textContent='Copied. Paste it anywhere.'};try{navigator.clipboard.writeText(t).then(ok,()=>fallback(t))}catch(e){fallback(t)}};
   if(ranked&&online()){
     const post=()=>{const board=MODES[g.cfg.m].board();lbSubmit(board,g.score).then(()=>lbRank(board,g.score)).then(r=>{if($('rk'))$('rk').textContent=r?`#${r.toLocaleString()} ${g.cfg.m==='daily'?'worldwide today':'worldwide'}`:'Posted to the global board'}).catch(()=>{if($('rk'))$('rk').textContent='Couldn\u2019t reach the global board'})};
@@ -1149,6 +1259,7 @@ function frame(now){
   const dt=Math.min(.1,(now-last)/1000);last=now;
   if(mode==='play'&&!paused&&game){acc+=dt;let n=0;while(acc>=STEP&&n<8){tick();acc-=STEP;n++}}else acc=0;
   draw(paused?0:dt);
+  document.documentElement.classList.toggle('playing',mode==='play'&&!paused);
   requestAnimationFrame(frame);
 }
 resize();setMute();

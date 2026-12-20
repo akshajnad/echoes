@@ -11,12 +11,15 @@
 :root{--sea:#0e4a4f;--deep:#082f30;--coral:#ff5a4e;--sun:#ffd23f;--foam:#e8fbf7;color-scheme:dark}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
-body{margin:0;height:100dvh;background:var(--sea);color:var(--foam);font:600 16px/1.5 Nunito,system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column;align-items:center;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+html{scroll-behavior:auto}
+body{margin:0;background:var(--sea);color:var(--foam);font:600 16px/1.5 Nunito,system-ui,sans-serif;overflow-x:hidden;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+#app{position:relative;width:100%;height:100vh;height:100dvh;display:flex;flex-direction:column;align-items:center;overflow:hidden}
+html.playing,html.playing body{overflow:hidden}
 button{font:800 16px Nunito,system-ui,sans-serif;min-height:46px;padding:0 20px;border-radius:999px;border:0;cursor:pointer;transition:transform .08s;color:inherit}
 button:active{transform:translateY(3px)}
 button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
 button:disabled{cursor:default}
+html,body{overflow:hidden}
 </style></head><body>
 <style>
 header{width:100%;max-width:820px;display:flex;align-items:center;gap:12px;padding:10px 16px 8px;flex-wrap:wrap;position:relative;z-index:6}
@@ -31,6 +34,7 @@ header{width:100%;max-width:820px;display:flex;align-items:center;gap:12px;paddi
 .danger{color:#ff9a8f}
 @media(max-width:460px){.tag{display:none}}
 </style>
+<div id="app">
 <header>
   <span class="logo">Echoes</span><span class="tag">dodge your past</span>
   <div class="stats"><span id="hPlays" hidden>Plays <b id="hPlaysN">0</b></span><span>Stars <b id="hStars">0</b></span><span>Streak <b id="hStreak">0</b></span><button id="acct" hidden>Sign in</button><button id="mute" aria-label="Toggle sound">Sound on</button></div>
@@ -40,7 +44,7 @@ header{width:100%;max-width:820px;display:flex;align-items:center;gap:12px;paddi
 #box{position:relative;border-radius:24px;overflow:hidden;box-shadow:0 0 0 5px var(--deep),0 24px 60px #0007;background:#0a3b3d}
 canvas{display:block;width:100%;height:100%;touch-action:none}
 canvas.hide{cursor:none}
-#ov{position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:72px 16px 16px;background:#062627e8;overflow:auto}
+#ov{position:absolute;inset:0;z-index:5;display:grid;place-items:center;padding:72px 16px 16px;background:#062627e8;overflow:auto}
 #ov[hidden]{display:none}
 .card{text-align:center;max-width:500px;width:100%;padding:8px 0 20px}
 .card h1{font:clamp(54px,13vw,84px)/1 'Lilita One',system-ui,sans-serif;color:var(--sun);margin:0 0 6px;text-shadow:0 5px 0 #0006}
@@ -105,13 +109,14 @@ canvas.hide{cursor:none}
 </style>
 <main id="stage"><div id="box"><canvas id="c"></canvas></div></main>
 <div id="ov"></div>
+</div>
 <script>
 {
 /* ---------- config ---------- */
 const LB={url:'',key:''};           /* Supabase project URL + publishable (anon) key — both are public by design */
 /* Ads: paste your AdSense publisher id (looks like ca-pub-1234567890123456). Empty = no ads. */
 const PLATFORM='poki';                                  /* 'web' (own site, AdSense) | 'crazygames' | 'poki' — set by tools/build.py */
-const PLAYS={free:15,perAd:5};                         /* own site only: free plays per day, plays per rewarded ad */
+const PLAYS={on:false,free:15,perAd:5};                         /* own site only: free plays per day, plays per rewarded ad */
 const ADS={client:'',firstAfter:2,every:3,gap:120};   /* no ads in a session's first 2 runs, then at most every 3rd run and 120 s apart */
 const PUBLIC_URL='';
 const W=1000,PR=22,GR=19,OR=24,SR=21,SPEED=600,GRACE=0.8,FAST=1.8,STEP=1/60,TAU=Math.PI*2;
@@ -633,7 +638,7 @@ function updateTwists(g){
 /* ---------- state ---------- */
 let mode='menu',game=null,paused=false,fxT=0,shake=0,lastCfg={m:'daily'},view='menu';
 const parts=[],floats=[];
-const playsOn=()=>PLATFORM==='web'&&adOn&&adReady;
+const playsOn=()=>PLAYS.on&&PLATFORM==='web'&&adOn&&adReady;
 function plays(){const k=keyOf(new Date());if(!meta.plays||meta.plays.day!==k)meta.plays={day:k,left:PLAYS.free};return meta.plays}
 function showOutOfPlays(cfg){
   mode='menu';game=null;cv.classList.remove('hide');gp(false);
@@ -945,7 +950,7 @@ function showOver(){
   if($('bAcc'))$('bAcc').onclick=()=>showAccount(showOver);
   $('bAgain').onclick=()=>!adBusy&&maybeAd(()=>{if(primary==='Next level')newGame({m:'level',l:g.cfg.l+1});else newGame(g.cfg)});
   if($('bRetry'))$('bRetry').onclick=()=>maybeAd(()=>newGame(g.cfg));
-  $('bMenu').onclick=()=>maybeAd(isLv?showLevels:showMenu);
+  $('bMenu').onclick=PLATFORM==='web'?(isLv?showLevels:showMenu):()=>maybeAd(isLv?showLevels:showMenu);   /* own site: no ad on the way back to a menu */
   $('bShare').onclick=()=>{const t=shareText(g);const ok=()=>{$('cp').textContent='Copied. Paste it anywhere.'};try{navigator.clipboard.writeText(t).then(ok,()=>fallback(t))}catch(e){fallback(t)}};
   if(ranked&&online()){
     const post=()=>{const board=MODES[g.cfg.m].board();lbSubmit(board,g.score).then(()=>lbRank(board,g.score)).then(r=>{if($('rk'))$('rk').textContent=r?`#${r.toLocaleString()} ${g.cfg.m==='daily'?'worldwide today':'worldwide'}`:'Posted to the global board'}).catch(()=>{if($('rk'))$('rk').textContent='Couldn\u2019t reach the global board'})};
@@ -1148,6 +1153,7 @@ function frame(now){
   const dt=Math.min(.1,(now-last)/1000);last=now;
   if(mode==='play'&&!paused&&game){acc+=dt;let n=0;while(acc>=STEP&&n<8){tick();acc-=STEP;n++}}else acc=0;
   draw(paused?0:dt);
+  document.documentElement.classList.toggle('playing',mode==='play'&&!paused);
   requestAnimationFrame(frame);
 }
 resize();setMute();
