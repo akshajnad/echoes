@@ -1,10 +1,11 @@
 // Echoes Pro: Stripe webhook -> public.pro
 // Deploy: supabase functions deploy stripe-webhook --no-verify-jwt
-// Secrets: supabase secrets set STRIPE_SECRET_KEY=sk_... STRIPE_WEBHOOK_SECRET=whsec_... [STRIPE_PAYMENT_LINK=plink_...]
+// Secrets: STRIPE_WEBHOOK_SECRET=whsec_... (required), STRIPE_PAYMENT_LINK=plink_... (optional)
+// No Stripe API key is needed: the function only verifies webhook signatures.
 // Stripe events to send: checkout.session.completed, checkout.session.async_payment_succeeded, charge.refunded
 import Stripe from "npm:stripe@17";
 
-const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY") ?? "");
+const stripe = new Stripe("sk_unused"); // only stripe.webhooks is used, which makes no API calls
 const WHSEC = Deno.env.get("STRIPE_WEBHOOK_SECRET") ?? "";
 const LINK = Deno.env.get("STRIPE_PAYMENT_LINK") ?? ""; // optional: only this Payment Link grants Pro
 const DB = Deno.env.get("SUPABASE_URL") + "/rest/v1/pro";

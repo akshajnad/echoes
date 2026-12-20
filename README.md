@@ -50,7 +50,7 @@ A one-time purchase that gives a signed-in account unlimited plays and no ads (t
 2. Stripe Dashboard → Product catalog → add product "Echoes Pro", one-time price (e.g. $2.99). Then Payment Links → create one for it. Under "After payment" choose "Don't show confirmation page" and redirect to `https://akshajnad.github.io/echoes/?pro=1`.
 3. Deploy the webhook: `supabase functions deploy stripe-webhook --no-verify-jwt` (code in `supabase/functions/stripe-webhook/`).
 4. Stripe → Developers → Webhooks → add endpoint `https://<project>.supabase.co/functions/v1/stripe-webhook` with events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`. Copy its signing secret.
-5. `supabase secrets set STRIPE_SECRET_KEY=sk_live_… STRIPE_WEBHOOK_SECRET=whsec_… STRIPE_PAYMENT_LINK=plink_…` (the last one is optional; it makes only that link grant Pro).
+5. Supabase → Edge Functions → Secrets: add `STRIPE_WEBHOOK_SECRET=whsec_…` and optionally `STRIPE_PAYMENT_LINK=plink_…` (makes only that link grant Pro). No Stripe API key is needed.
 6. In `index.html`, set `const PRO={link:'https://buy.stripe.com/…',price:'$2.99'};`.
 
 How it works: the game opens the Payment Link with `client_reference_id` set to the player's Supabase account id. The webhook checks Stripe's signature and writes a row to `public.pro`; a full refund deletes it. The game reads its own row (RLS: read own, no client writes) after sign-in and when coming back with `?pro=1`. Buying needs a Google sign-in so Pro follows the account across devices. Test it first with Stripe test-mode keys and a test Payment Link.
