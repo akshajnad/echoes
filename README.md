@@ -40,7 +40,7 @@ Scores are submitted by the browser, so a determined cheater can post a fake sco
 
 ## Daily play limit (own site)
 
-`PLAYS.on` in `index.html`. When on: 15 free plays a day, refilled at local midnight. Out of plays, the player chooses: an optional rewarded ad for +5 (if no ad fills, they get the 5 anyway), Echoes Pro, or waiting for midnight. Only active once AdSense ads are actually serving, so ad blockers and portals never hit it; Pro accounts never do.
+`PLAYS.on` in `index.html`. When on: 15 free plays a day, refilled at local midnight. Out of plays, the player chooses: an optional rewarded ad for +5 (if no ad fills, they get the 5 anyway), Echoes Pro, or waiting for midnight. Own site only (portals never hit it); Pro accounts never do. The ad option shows only when AdSense ads are actually serving; without ads (not approved yet, ad blocker) the choices are Pro or waiting.
 
 ## Echoes Pro (Stripe, own site)
 

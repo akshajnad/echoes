@@ -785,15 +785,15 @@ function updateTwists(g){
 /* ---------- state ---------- */
 let mode='menu',game=null,paused=false,fxT=0,shake=0,lastCfg={m:'daily'},view='menu';
 const parts=[],floats=[];
-const playsOn=()=>PLAYS.on&&PLATFORM==='web'&&adOn&&adReady&&!isPro();
+const playsOn=()=>PLAYS.on&&PLATFORM==='web'&&!isPro();
 function plays(){const k=keyOf(new Date());if(!meta.plays||meta.plays.day!==k)meta.plays={day:k,left:PLAYS.free};return meta.plays}
 function showOutOfPlays(cfg){
   mode='menu';game=null;cv.classList.remove('hide');gp(false);
   const t=new Date(),m=new Date(t.getFullYear(),t.getMonth(),t.getDate()+1),mins=Math.ceil((m-t)/6e4),left=Math.floor(mins/60)+'h '+(mins%60)+'m';
   show(`<div class="card"><h2>Out of plays for today</h2><p>You get ${PLAYS.free} free plays a day. They refill at midnight, in ${left}.</p>
-  <div class="row"><button class="pri" id="bMore">\u{1F3AC} Watch an ad for +${PLAYS.perAd} plays</button>${PRO_ON?`<button class="sec" id="bPro">\u2605 Go Pro: unlimited plays, no ads</button>`:''}<button class="out" id="bBack">Back to menu</button></div><div class="note" id="cp"></div></div>`,'nop');
+  <div class="row">${adOn&&adReady?`<button class="pri" id="bMore">\u{1F3AC} Watch an ad for +${PLAYS.perAd} plays</button>`:''}${PRO_ON?`<button class="${adOn&&adReady?'sec':'pri'}" id="bPro">\u2605 Go Pro: unlimited plays, no ads</button>`:''}<button class="out" id="bBack">Back to menu</button></div><div class="note" id="cp"></div></div>`,'nop');
   $('bBack').onclick=showMenu;if($('bPro'))$('bPro').onclick=()=>showPro(()=>isPro()?newGame(cfg):showOutOfPlays(cfg));
-  $('bMore').onclick=()=>{$('bMore').disabled=true;$('cp').textContent='Loading ad…';
+  if($('bMore'))$('bMore').onclick=()=>{$('bMore').disabled=true;$('cp').textContent='Loading ad…';
     const give=msg=>{plays().left+=PLAYS.perAd;save();hdr();$('cp').textContent=msg;const b=$('bMore');b.disabled=false;b.className='pri';b.textContent='Play';b.onclick=()=>newGame(cfg)};
     rewardAd(()=>give(`+${PLAYS.perAd} plays added`),()=>give(`No ad available right now, so here are ${PLAYS.perAd} plays on us`))};
 }
