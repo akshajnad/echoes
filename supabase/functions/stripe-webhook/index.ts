@@ -9,8 +9,18 @@ const stripe = new Stripe("sk_unused"); // only stripe.webhooks is used, which m
 const WHSEC = Deno.env.get("STRIPE_WEBHOOK_SECRET") ?? "";
 const LINK = Deno.env.get("STRIPE_PAYMENT_LINK") ?? ""; // optional: only this Payment Link grants Pro
 const DB = Deno.env.get("SUPABASE_URL") + "/rest/v1/pro";
-const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const H = { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" };
+// Legacy service_role JWT if the project still has it, else the new secret key (sb_secret_...)
+function secretKey(): string {
+  const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (legacy) return legacy;
+  try {
+    const keys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
+    return keys.default ?? Object.values(keys)[0] ?? "";
+  } catch { return ""; }
+}
+const KEY = secretKey();
+const H: Record<string, string> = { apikey: KEY, "Content-Type": "application/json" };
+if (KEY.startsWith("eyJ")) H.Authorization = "Bearer " + KEY; // sb_secret_ keys go in apikey only
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function grant(s: Stripe.Checkout.Session) {
