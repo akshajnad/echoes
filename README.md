@@ -8,6 +8,7 @@ One self-contained `index.html`: no build step, no dependencies.
 - **Twists:** 11 rule-changing modes: Spin, Hunted, Mirror, Conga, Squeeze, Warp, Ice, Comet, Catch, Barrage, Roulette
 - **Levels:** 24 levels, each built around one mechanic (bumpers, currents, eel beams, portals, vents, crushers, tide gates, the Lurker and every twist); 1 to 3 stars by par time
 - **Characters:** 11, unlocked by achievements across modes
+- **Settings:** pointer visibility, power-up and hazard rates, ghost time limit. Changed rules apply to Endless, Blitz and Twists only; those runs aren't ranked and don't count toward bests or unlocks (`SETTINGS`, `rulesFor` in `index.html`)
 - **Global leaderboard:** Supabase, per mode plus a board per day
 
 ## Turn on the leaderboard

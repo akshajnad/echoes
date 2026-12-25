@@ -106,6 +106,7 @@ canvas.hide{cursor:none}
 .bst{color:var(--sun);font-size:12.5px;font-weight:700;margin-left:4px}
 .twm{margin-bottom:10px}
 .tabs.sm{margin-top:-4px}.tabs.sm button{min-height:32px;font-size:12.5px;padding:0 10px}
+.set{margin:12px 0}.set .tabs{margin:4px 0 0}
 .lnk{background:none;border:0;padding:0;min-height:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer;border-radius:4px}
 </style>
 <main id="stage"><div id="box"><canvas id="c"></canvas></div></main>
@@ -176,6 +177,9 @@ canvas.hide{cursor:none}
 <h3>Hazards</h3>
 <p>A reef can rise out of nowhere, kelp beds slow you down and an ink cloud puts the lights out. A shark hunts you, whirlpools pull you in and currents push you sideways. Urchins roll across marked lanes, a ghost surge makes every echo move twice as fast, and jellyfish drift across the board with their stingers out.</p>
 
+<h2>Settings</h2>
+<p>Open Settings from the menu or the pause screen to keep the mouse pointer visible during a run, change how often power-ups and hazards appear, or make ghosts disappear after a set time. By default ghosts stay forever. Changed rules apply to Endless, Blitz and Twists, and those runs aren't ranked and don't count toward bests or unlocks.</p>
+
 <h2>Characters</h2>
 <p>You start as Blob. Ten more characters unlock as you play every part of the game:</p>
 <ul class="cols">
@@ -243,6 +247,20 @@ if(old&&!store.get('meta2',null)){meta.total=old.total||0;meta.streak=old.streak
 if(!meta.pid)meta.pid=uuid();
 const save=()=>{store.set('meta2',meta);syncSoon()};save();
 let muted=store.get('muted',false);
+/* ---------- settings (saved on this device, not synced) ---------- */
+const RATES=[[0,'Off'],[.5,'Low'],[1,'Normal'],[2,'High'],[3,'Max']];
+const SETTINGS={
+  cursor:{n:'Mouse pointer during a run',o:[[false,'Hidden'],[true,'Visible']],d:false},
+  pow:{n:'Power-ups',o:RATES,d:1,rule:true},
+  haz:{n:'Hazards',o:RATES,d:1,rule:true},
+  life:{n:'Ghosts disappear after',o:[[0,'Never'],[60,'60s'],[30,'30s'],[20,'20s'],[10,'10s']],d:0,rule:true}
+};
+const SET={};
+function loadSettings(v){for(const k in SETTINGS){const S=SETTINGS[k],x=v&&v[k];SET[k]=S.o.some(o=>o[0]===x)?x:S.d}}
+loadSettings(store.get('settings',null));
+/* custom rules never apply to Daily (same run for everyone) or Levels (stars), and runs that use them aren't ranked */
+const customRules=()=>Object.keys(SETTINGS).some(k=>SETTINGS[k].rule&&SET[k]!==SETTINGS[k].d);
+const rulesFor=m=>{const c=m!=='daily'&&m!=='level'&&customRules();return{custom:c,pow:c?SET.pow:1,haz:c?SET.haz:1,life:c?SET.life:0}};
 /* ---------- ads (Google H5 Games Ads / Ad Placement API) ---------- */
 /* Pro accounts (cached from the last check) never load the ad script */
 const proCached=(()=>{const a=store.get('auth',null),p=store.get('pro','');return !!(a&&a.uid&&p===a.uid)})();
@@ -261,6 +279,7 @@ function portalInit(){
 function cgLoad(){try{const d=SDK.cg.data;if(!d)return;const v=d.getItem('echoes:meta2');window.__cgData=d;
   if(v){const m=JSON.parse(v);if(m&&typeof m==='object'){Object.assign(meta,m);if(!CHARS[meta.ch]||!CHARS[meta.ch].ok(meta))meta.ch=0}}else save();
   const mu=d.getItem('echoes:muted');if(mu!=null){muted=JSON.parse(mu);setMute()}else store.set('muted',muted);
+  const st=d.getItem('echoes:settings');if(st!=null)loadSettings(JSON.parse(st));else store.set('settings',SET);
   hdr();if(mode==='menu'&&view==='menu')showMenu()}catch(e){window.__cgData=null}}
 function gp(on){if(SDK.gp===on)return;SDK.gp=on;try{if(SDK.cg)on?SDK.cg.game.gameplayStart():SDK.cg.game.gameplayStop();if(SDK.poki)on?window.PokiSDK.gameplayStart():window.PokiSDK.gameplayStop()}catch(e){}}
 /* rewarded ad on any platform: calls exactly one of grant/fail. Web needs ready AdSense. */
@@ -654,8 +673,15 @@ function schedule(g){
   if(g.nextEv==null){g.nextEv=g.t+1.5+g.ER()*1.5;return}
   if(g.t<g.nextEv)return;
   const nHz=g.hz.length,nIt=g.items.length;
-  const lite=g.evOn==='lite',cap=lite?1:2;
-  let haz=g.ER()<Math.min(.62,.42+g.echoes*.012)*(lite?.75:1);
+  const lite=g.evOn==='lite',cap=lite?1:2,ph=Math.min(.62,.42+g.echoes*.012)*(lite?.75:1);
+  if(g.rules.custom){
+    /* each kind keeps its own rate: scale both shares, then shorten or stretch the gap by their sum. No swapping one kind for the other */
+    const wh=ph*g.rules.haz,wp=(1-ph)*g.rules.pow,tot=wh+wp;if(!tot)return;
+    if(g.ER()*tot<wh){if(nHz<Math.min(4,Math.ceil(cap*g.rules.haz)))spawnHaz(g)}
+    else if(nIt<Math.ceil(2*g.rules.pow))spawnItem(g);
+    g.nextEv=g.t+(Math.max(3.6,7-g.echoes*.12)+g.ER()*2.5)/tot;return
+  }
+  let haz=g.ER()<ph;
   if(haz&&nHz>=cap)haz=false;
   if(!haz&&nIt>=2)haz=nHz<cap;
   const ok=haz?spawnHaz(g):nIt<2?spawnItem(g):false;
@@ -806,7 +832,7 @@ function newGame(cfg){
   const tw={},twk=M.tw||(cfg.m==='daily'?dailyTw:null);
   if(twk&&twk!=='roulette')twFlags(twk,tw);if(L&&L.tw)for(const k of L.tw)twFlags(k,tw);if(L&&L.po)tw.portals=1;
   if(M.tw)meta.lastTw=M.tw;
-  game={cfg,L,p:{x:st[0],y:st[1],fx:0,fy:1},ghosts:[],seg:[],prev:{x:st[0],y:st[1]},orb:null,score:0,echoes:0,combo:1,t:0,segStart:0,grazes:0,marks:[],dead:false,trail:[],killer:null,ago:0,
+  game={cfg,L,rules:rulesFor(cfg.m),p:{x:st[0],y:st[1],fx:0,fy:1},ghosts:[],seg:[],prev:{x:st[0],y:st[1]},orb:null,score:0,echoes:0,combo:1,t:0,segStart:0,grazes:0,marks:[],dead:false,trail:[],killer:null,ago:0,
     walls:L&&L.walls?L.walls:[],sents:(L&&L.sent?L.sent:[]).map(s=>({p:s.p,s:s.s,d:0,x:s.p[0][0],y:s.p[0][1]})),
     dark:!!(M.dark||(L&&L.dark)),fuse:L&&L.fuse||0,fuseLeft:0,timeLeft:M.time||0,goal:L?L.goal:0,reason:'',won:false,
     items:[],hz:[],fx:{},halo:false,rings:[],evOn:L?false:twk&&twk!=='dark'?'lite':true,nextEv:null,
@@ -824,10 +850,11 @@ function newGame(cfg){
   if(L)banner(g0,'Level '+(cfg.l+1)+': '+L.n,L.tip||'',3.2);
   else if(twk)banner(g0,(cfg.m==='daily'?'Today’s twist: ':'')+TWISTS[twk].n,g0.rl?'First up: '+TWISTS[g0.rl].n:TWISTS[twk].d,3);
   parts.length=0;floats.length=0;ptr.tx=null;ptr.ty=null;
-  mode='play';paused=false;ov.hidden=true;cv.classList.toggle('hide',ptr.type==='mouse');gp(true);
+  mode='play';paused=false;ov.hidden=true;setCursor();gp(true);
 }
 
 /* ---------- input ---------- */
+function setCursor(){cv.classList.toggle('hide',mode==='play'&&ptr.type==='mouse'&&!SET.cursor)}
 const ptr={type:'mouse',active:false,fx:0,fy:0,sx:0,sy:0,tx:null,ty:null};
 const keys={};
 function toWorld(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*W}}
@@ -837,7 +864,9 @@ const lift=e=>{if(e.pointerType!=='mouse'){ptr.active=false;ptr.tx=null;ptr.ty=n
 addEventListener('pointerup',lift);addEventListener('pointercancel',lift);
 addEventListener('keydown',e=>{
   if(e.target&&e.target.tagName==='INPUT')return;
-  const k=e.key.toLowerCase();keys[k]=true;
+  const k=e.key.toLowerCase();
+  if(view==='settings'&&!ov.hidden){if(k==='escape')$('bBack').click();return}   /* let the keyboard work the buttons, also while paused */
+  keys[k]=true;
   if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();
   if(k==='m'){muted=!muted;store.set('muted',muted);setMute();if(adOn)adConfig({sound:muted?'off':'on'});return}
   if(mode==='over'&&(k===' '||k==='enter')){if(adBusy)return;const nx=game&&game.won&&game.cfg.l<LEVELS.length-1?{m:'level',l:game.cfg.l+1}:lastCfg;maybeAd(()=>newGame(nx));return}
@@ -848,7 +877,8 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
 $('acct').onclick=()=>{if(mode==='play')return;showAccount(view==='over'?showOver:showMenu)};
 $('mute').onclick=()=>{audio();muted=!muted;store.set('muted',muted);setMute();if(adOn)adConfig({sound:muted?'off':'on'})};
-function pause(){if(mode==='play'&&game&&!game.dead&&!paused){paused=true;gp(false);ov.hidden=false;view='pause';ov.innerHTML=`<div class="card"><h2>Paused</h2><p class="sub">${game.echoes} echoes are waiting for you.</p><div class="row"><button class="pri" id="bRes">Resume</button><button class="out" id="bMenu">Quit to menu</button></div></div>`;$('bRes').onclick=resume;$('bMenu').onclick=showMenu}}
+function pause(){if(mode==='play'&&game&&!game.dead&&!paused){paused=true;gp(false);showPaused()}}
+function showPaused(){show(`<div class="card"><h2>Paused</h2><p class="sub">${game.echoes} echoes are waiting for you.</p><div class="row"><button class="pri" id="bRes">Resume</button><button class="sec" id="bSet">Settings</button><button class="out" id="bMenu">Quit to menu</button></div></div>`,'pause');$('bRes').onclick=resume;$('bSet').onclick=()=>showSettings(showPaused);$('bMenu').onclick=showMenu}
 function resume(){paused=false;ov.hidden=true;gp(true)}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 addEventListener('blur',pause);
@@ -911,6 +941,7 @@ function tick(){
   for(const s of g.sents){s.d=(s.d+s.s*STEP)%s.total;let d=s.d,i=0;while(i<s.len.length-1&&d>s.len[i]){d-=s.len[i];i++}const a=s.p[i],b=s.p[(i+1)%s.p.length],f=s.len[i]?d/s.len[i]:0;s.x=a[0]+(b[0]-a[0])*f;s.y=a[1]+(b[1]-a[1])*f;
     if(Math.hypot(s.x-p.x,s.y-p.y)<PR+SR-5&&lethal(g,'urchin'))return}
   /* ghosts */
+  if(g.rules.life)for(let k=g.ghosts.length-1;k>=0;k--){const gh=g.ghosts[k];if(g.t-gh.born>=g.rules.life){burst(gh.path[gh.i*2],gh.path[gh.i*2+1],'#e8fbf7',8,3);g.ghosts.splice(k,1)}}
   let phase=on(g,'phase');const frozen=on(g,'freeze'),steps=frozen?0:hzOn(g,'surge')?2:1,feast=on(g,'feast'),gs=on(g,'shrink')?.55:1,mult=on(g,'double')?2:1;
   for(let k=g.ghosts.length-1;k>=0;k--){const gh=g.ghosts[k];
     const n=gh.path.length/2;
@@ -934,7 +965,10 @@ function tick(){
     const pts=100*g.combo*mult;g.score+=pts;g.echoes++;
     g.marks.push(dur<FAST?'🟩':dur<3.4?'🟨':'🟥');
     const path=g.seg.length>=4?Float32Array.from(g.seg):Float32Array.from([g.prev.x,g.prev.y,p.x,p.y]);
-    if(g.tw.conga){const lag=g.ghosts.reduce((m2,gh)=>Math.max(m2,gh.lag||0),0)+26;g.ghosts.push({path:g.hist,i:Math.max(0,g.hn-1-lag),dir:1,lag,conga:1,born:g.t,from:g.t,near:false,n:g.echoes})}
+    if(g.tw.conga){let lag=26;
+      /* with a ghost time limit the front of the line leaves first, so new ghosts fill the gap; otherwise they join the back */
+      if(g.rules.life){for(const l of g.ghosts.map(gh=>gh.lag).sort((a,b)=>a-b))if(l-lag<26)lag=Math.max(lag,l+26)}else lag+=g.ghosts.reduce((m2,gh)=>Math.max(m2,gh.lag||0),0);
+      g.ghosts.push({path:g.hist,i:Math.max(0,g.hn-1-lag),dir:1,lag,conga:1,born:g.t,from:g.t,near:false,n:g.echoes})}
     else{g.ghosts.push({path,i:0,dir:1,born:g.t,from:g.segStart,near:false,n:g.echoes});
       if(g.tw.mirror){const m2=Float32Array.from(path);for(let q=0;q<m2.length;q+=2)m2[q]=W-m2[q];g.ghosts.push({path:m2,i:0,dir:1,born:g.t,from:g.segStart,near:false,n:g.echoes+.5,twin:1})}}
     if(g.sq)g.sq=Math.max(0,g.sq-45);
@@ -953,11 +987,12 @@ function end(reason){
   else{shake=26;burst(g.p.x,g.p.y,ch.c,40,10);burst(g.p.x,g.p.y,'#e8fbf7',16,6);sfx.die()}
   cv.classList.remove('hide');
   const before=unlocked(meta);
-  meta.runs++;sessionRuns++;meta.total+=g.echoes;meta.bestRun=Math.max(meta.bestRun,g.echoes);meta.bestGrazes=Math.max(meta.bestGrazes,g.grazes);
+  meta.runs++;sessionRuns++;
+  if(!g.rules.custom){meta.total+=g.echoes;meta.bestRun=Math.max(meta.bestRun,g.echoes);meta.bestGrazes=Math.max(meta.bestGrazes,g.grazes)}
   const m=g.cfg.m;
   if(m==='level'){
     if(g.won){const par=g.L.par;g.stars=g.t<=par*.75?3:g.t<=par?2:1;g.newStars=Math.max(0,g.stars-(meta.levels[g.cfg.l]||0));meta.levels[g.cfg.l]=Math.max(meta.levels[g.cfg.l]||0,g.stars)}
-  }else{
+  }else if(!g.rules.custom){
     const bk=m==='daily'?null:m;
     if(bk){g.newBest=g.score>(meta.bests[bk]||0)&&g.score>0;if(g.newBest)meta.bests[bk]=g.score}
     if(m==='dark')meta.darkBest=Math.max(meta.darkBest,g.echoes);
@@ -990,10 +1025,11 @@ function showMenu(){
   </div>
   ${AUTH_ON&&!ACC?'<div class="sub"><button class="lnk" id="mAcc" type="button">Sign in</button> to save your progress on every device</div>':''}
   ${PRO_ON&&!isPro()?`<div class="sub"><button class="lnk" id="mPro" type="button">\u2605 Echoes Pro</button>: unlimited plays and no ads for ${esc(PRO.price)}</div>`:''}
-  <div class="row"><button class="out" id="mFg">Field guide</button><button class="out" id="mCh"><img src="${iconOf(meta.ch)}" alt="" width="30" height="30" style="vertical-align:middle;margin:-6px 6px -6px -8px">Characters ${unlocked(meta).filter(Boolean).length}/${CHARS.length}</button>${online()||PLATFORM==='web'?'<button class="out" id="mLb">Leaderboard</button>':''}</div>
+  <div class="row"><button class="out" id="mFg">Field guide</button><button class="out" id="mCh"><img src="${iconOf(meta.ch)}" alt="" width="30" height="30" style="vertical-align:middle;margin:-6px 6px -6px -8px">Characters ${unlocked(meta).filter(Boolean).length}/${CHARS.length}</button>${online()||PLATFORM==='web'?'<button class="out" id="mLb">Leaderboard</button>':''}<button class="out" id="mSet">Settings</button></div>
+  ${customRules()?'<div class="sub">Custom rules are on, so Endless, Blitz and Twists runs won\u2019t be ranked.</div>':''}
   <div class="hint">Mouse, drag or WASD to move · Space to retry · Esc to pause · <button class="lnk" id="mPriv">Privacy &amp; terms</button></div></div>`,'menu');
   $('mPriv').onclick=()=>showPrivacy(showMenu);$('mDaily').onclick=()=>newGame({m:'daily'});$('mEnd').onclick=()=>newGame({m:'endless'});$('mBlitz').onclick=()=>newGame({m:'blitz'});
-  $('mLv').onclick=showLevels;$('mTw').onclick=showTwists;if($('mAcc'))$('mAcc').onclick=()=>showAccount(showMenu);if($('mPro'))$('mPro').onclick=()=>showPro(showMenu);$('mCh').onclick=showChars;$('mFg').onclick=showGuide;if($('mLb'))$('mLb').onclick=()=>showBoard('daily');
+  $('mLv').onclick=showLevels;$('mTw').onclick=showTwists;if($('mAcc'))$('mAcc').onclick=()=>showAccount(showMenu);if($('mPro'))$('mPro').onclick=()=>showPro(showMenu);$('mCh').onclick=showChars;$('mFg').onclick=showGuide;$('mSet').onclick=()=>showSettings(showMenu);if($('mLb'))$('mLb').onclick=()=>showBoard('daily');
 }
 function showPrivacy(back){
   const ads=PLATFORM==='crazygames'?'Ads are served by CrazyGames through its SDK, under the <b>CrazyGames privacy policy</b>.':PLATFORM==='poki'?'Ads are served by Poki through its SDK, under <b>Poki\u2019s privacy policy</b>.':'Ads are served by Google AdSense. Google and its partners use cookies to serve and measure ads, which can be based on your visits to this and other sites. You can turn off personalized ads in Google\u2019s ad settings.';
@@ -1031,6 +1067,17 @@ function showTwists(){
   const b=meta.bests;
   show(`<div class="card"><h2>Twists</h2><p class="sub">Same game, new rules. Every twist has its own leaderboard.</p><div class="fgg">${Object.keys(TWISTS).map(k=>`<button class="fg twb" data-k="${k}"><img src="${icoOf('t',k)}" alt=""><div><b>${TWISTS[k].n}${b[twMode(k)]?` <span class="bst">best ${b[twMode(k)].toLocaleString()}</span>`:''}</b><small>${TWISTS[k].d}</small></div></button>`).join('')}</div><div class="row"><button class="pri" id="bBack">Back</button></div></div>`,'twists');
   ov.querySelectorAll('.twb').forEach(x=>x.onclick=()=>newGame({m:twMode(x.dataset.k)}));$('bBack').onclick=showMenu;
+}
+function showSettings(back){
+  const row=k=>`<div class="set" role="group" aria-label="${SETTINGS[k].n}"><b>${SETTINGS[k].n}</b><div class="tabs">${SETTINGS[k].o.map((o,i)=>`<button data-k="${k}" data-i="${i}" aria-pressed="${SET[k]===o[0]}">${o[1]}</button>`).join('')}</div></div>`;
+  show(`<div class="card"><h2>Settings</h2>${row('cursor')}
+  <h3>Rules</h3><p class="sub">For Endless, Blitz and Twists. Runs with changed rules aren\u2019t ranked and don\u2019t count toward bests or unlocks. Daily and Levels always use the standard rules.${mode==='play'?' Rule changes start with your next run.':''}</p>
+  ${['pow','haz','life'].map(row).join('')}
+  <div class="row"><button class="pri" id="bBack">Done</button><button class="out" id="bReset">Reset to defaults</button></div></div>`,'settings');
+  const sync=()=>{store.set('settings',SET);setCursor();ov.querySelectorAll('.set button').forEach(b=>b.setAttribute('aria-pressed',SETTINGS[b.dataset.k].o[b.dataset.i][0]===SET[b.dataset.k]))};
+  ov.querySelectorAll('.set button').forEach(b=>b.onclick=()=>{SET[b.dataset.k]=SETTINGS[b.dataset.k].o[b.dataset.i][0];sync()});
+  $('bReset').onclick=()=>{loadSettings(null);sync()};
+  $('bBack').onclick=back;
 }
 function showGuide(){
   const row=(kind,k,o)=>`<div class="fg"><img src="${icoOf(kind,k)}" alt=""><div><b>${o.n}</b><small>${o.d}${o.dur?' · '+o.dur+'s':''}</small></div></div>`;
@@ -1070,7 +1117,7 @@ function showBoard(tab,tk){
 function nextGoal(){const u=unlocked(meta);const i=CHARS.findIndex((c,j)=>!u[j]&&c.prog);return i<0?null:{c:CHARS[i],i,p:CHARS[i].prog(meta)}}
 function shareText(g){
   const m=g.marks.length>24?g.marks.slice(0,24).join('')+' +'+(g.marks.length-24):g.marks.join('');
-  const head=g.cfg.m==='level'?`Echoes Level ${g.cfg.l+1} ${'★'.repeat(g.stars||0)}${'☆'.repeat(3-(g.stars||0))} in ${g.t.toFixed(1)}s`:`Echoes ${MODES[g.cfg.m].n}\n${g.score.toLocaleString()} pts · ${g.echoes} echoes`;
+  const head=g.cfg.m==='level'?`Echoes Level ${g.cfg.l+1} ${'★'.repeat(g.stars||0)}${'☆'.repeat(3-(g.stars||0))} in ${g.t.toFixed(1)}s`:`Echoes ${MODES[g.cfg.m].n}${g.rules.custom?' (custom rules)':''}\n${g.score.toLocaleString()} pts · ${g.echoes} echoes`;
   const tail=g.reason==='ghost'?`\nCaught by myself from ${g.ago.toFixed(1)}s ago`:'';
   const url=PUBLIC_URL||'';
   return `${head}\n${m||'💀'}${tail}${url?'\n'+url:''}`;
@@ -1078,14 +1125,14 @@ function shareText(g){
 const REASON={lurker:()=>'The Lurker got you',spike:()=>'Spiked by a puffer',beam:()=>'Zapped by the eel',geyser:()=>'Caught in an eruption',crush:()=>'Crushed by the reef',shark:()=>'Eaten by a shark',jelly:()=>'Stung by a jellyfish',roller:()=>'Run over by an urchin',ghost:g=>g.killer&&g.killer.twin?'Caught by your mirror twin':g.killer&&g.killer.conga?`You ran into your own conga line<br>${g.ago.toFixed(1)}s behind you`:`Caught by yourself<br>from ${g.ago.toFixed(1)}s ago`,urchin:()=>'Spiked by an urchin',fizzle:()=>'The orb fizzled out',time:()=>'Time\u2019s up',win:()=>'Level clear!'};
 function showOver(){
   const g=game;mode='over';
-  const isLv=g.cfg.m==='level',ng=nextGoal();
-  const ranked=!isLv&&g.score>0;
+  const isLv=g.cfg.m==='level',custom=g.rules.custom,ng=custom?null:nextGoal();
+  const ranked=!isLv&&!custom&&g.score>0;
   let body='';
   if(isLv){
     body=g.won?`<div class="big" style="letter-spacing:4px">${'★'.repeat(g.stars)}<span style="opacity:.3">${'★'.repeat(3-g.stars)}</span></div><div class="sub">${g.t.toFixed(1)}s · par ${g.L.par}s${g.stars<3?' · under '+(g.L.par*.75).toFixed(1)+'s for 3 stars':''}</div>`
       :`<div class="big">${g.echoes}/${g.goal}</div><div class="sub">Level ${g.cfg.l+1}: ${g.L.n}</div>`;
   }else{
-    body=`<div class="big">${g.score.toLocaleString()}</div><div class="sub">${g.echoes} echoes · ${g.grazes} close call${g.grazes===1?'':'s'} · ${MODES[g.cfg.m].n}</div><div class="marks">${g.marks.join('')}</div>`;
+    body=`<div class="big">${g.score.toLocaleString()}</div><div class="sub">${g.echoes} echoes · ${g.grazes} close call${g.grazes===1?'':'s'} · ${MODES[g.cfg.m].n}</div><div class="marks">${g.marks.join('')}</div>${custom?'<div class="sub">Custom rules: this run isn\u2019t ranked and doesn\u2019t count toward bests or unlocks. <button class="lnk" id="bSet" type="button">Settings</button></div>':''}`;
   }
   const badges=(g.newBest?'<span class="badge">New best</span>':'')+g.unlocked.map(c=>`<span class="badge">New character: ${c.n}</span>`).join('');
   const goal=ng?`<div class="bar"><i style="width:${Math.min(100,Math.round(ng.p[0]/ng.p[1]*100))}%"></i></div><div class="sub">Next: ${ng.c.n}, ${esc(ng.c.req.toLowerCase())} (${Math.min(ng.p[0],ng.p[1]).toLocaleString()}/${ng.p[1].toLocaleString()})</div>`:'';
@@ -1096,6 +1143,7 @@ function showOver(){
   <button class="out" id="bRw" hidden style="margin-top:4px">\u{1F3AC} Watch an ad to double this run\u2019s ${g.echoes} echoes toward unlocks</button>
   ${AUTH_ON&&!ACC&&meta.runs>=3?'<div class="sub" style="margin-top:6px"><button class="lnk" id="bAcc" type="button">Sign in</button> to keep this progress on every device</div>':''}
   <div class="note" id="cp"></div></div>`,'over');
+  if($('bSet'))$('bSet').onclick=()=>showSettings(showOver);
   if($('bAcc'))$('bAcc').onclick=()=>showAccount(showOver);
   $('bAgain').onclick=()=>!adBusy&&maybeAd(()=>{if(primary==='Next level')newGame({m:'level',l:g.cfg.l+1});else newGame(g.cfg)});
   if($('bRetry'))$('bRetry').onclick=()=>maybeAd(()=>newGame(g.cfg));
@@ -1107,7 +1155,7 @@ function showOver(){
     if(meta.name)post();
     else $('nf').onsubmit=e=>{e.preventDefault();const v=$('nm').value.trim();if(!nameOk(v)){$('nmNote').textContent='2 to 16 letters, numbers, spaces, _ . or -';return}meta.name=v;meta.nameAt=Date.now();save();$('nwrap').outerHTML='<div class="rank" id="rk">Posting…</div>';post()};
   }
-  if(rewardOK()&&g.echoes>=3&&!g.rewarded&&sessionRuns-lastOffer>=3){
+  if(rewardOK()&&!custom&&g.echoes>=3&&!g.rewarded&&sessionRuns-lastOffer>=3){
     lastOffer=sessionRuns;const b=$('bRw');b.hidden=false;
     b.onclick=()=>{if(adBusy)return;b.disabled=true;$('cp').textContent='Loading ad…';
       rewardAd(()=>{g.rewarded=true;const before=unlocked(meta);meta.total+=g.echoes;save();const after=unlocked(meta);const nu=CHARS.filter((c,i)=>after[i]&&!before[i]);b.hidden=true;$('cp').textContent=`+${g.echoes} echoes added`+(nu.length?` · unlocked ${nu.map(c=>c.n).join(', ')}!`:'')},
@@ -1244,7 +1292,7 @@ function draw(dt){
     /* ghosts */
     const poses=[];
     for(const gh of g.ghosts){const P=ghostPose(gh);poses.push(P);const tr=[];for(let k=12;k>=2;k-=2){const q=Math.max(0,Math.min(P.n-1,gh.i-gh.dir*k));tr.push(gh.path[q*2],gh.path[q*2+1])}
-      const age=g.t-gh.born,a=age<GRACE?(.15+.25*(Math.sin(t*30)*.5+.5)):.92;
+      const age=g.t-gh.born,left=g.rules.life?g.rules.life-age:9,a=age<GRACE?(.15+.25*(Math.sin(t*30)*.5+.5)):left<1.5?.25+.67*Math.max(0,left/1.5):.92;
       const feast=on(g,'feast'),gcol=feast?(g.fx.feast-g.t<1.2&&Math.sin(t*20)<0?'#e8fbf7':'#4a6cff'):on(g,'freeze')?'#bfe9ff':hzOn(g,'surge')?'#ff9a8a':null;
       for(const[ox,oy]of wofs(g,P.gx,P.gy,GR+6)){const tr2=ox||oy?[]:tr;drawGhost(P.gx+ox,P.gy+oy,P.fx,P.fy,a,t+gh.n,tr2,gcol||(gh.twin?'#d9c8ff':gh.conga?'#ffd9b0':null),on(g,'shrink')?.55:1,feast?'#ffffff':null)}
       if(gh===g.killer){cx.strokeStyle='#ff5a4e';cx.lineWidth=4;cx.beginPath();cx.arc(P.gx,P.gy,GR+10+pu*4,0,TAU);cx.stroke()}}
